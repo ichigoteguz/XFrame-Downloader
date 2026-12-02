@@ -25,7 +25,7 @@ export function FrameItSetup() {
         <a className="bookmarklet-link" draggable ref={element => { element?.setAttribute('href', bookmarklet); }} onClick={event => event.preventDefault()}>Frame It</a>
         <button type="button" onClick={copyBookmarklet}>Copy bookmark URL</button>
       </div>
-      <p>On an individual X or Twitter post, click your saved bookmark. Then select <b>Load post</b>.</p>
+      <p>On an individual X or Twitter post, click your saved bookmark to load the post in XFrame Downloader.</p>
       <div role="status">
         {copyStatus === 'copied' && <p>Bookmark URL copied.</p>}
         {copyStatus === 'manual' && <p>Copy the URL below and paste it into your bookmark.</p>}

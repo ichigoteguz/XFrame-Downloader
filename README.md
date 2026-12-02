@@ -28,7 +28,7 @@ Video preset names describe the moving media inside the card. The complete MP4 i
 
 ## Frame It bookmark
 
-Select **Add Frame It** below the post URL field and drag **Frame It** to your bookmarks bar. You can also copy the bookmark URL and paste it into a new bookmark’s URL field. Open an individual X or Twitter post, then click the saved bookmark. XFrame Downloader opens in the same tab with the post link filled in. Select **Load post** to load the preview.
+Select **Add Frame It** below the post URL field and drag **Frame It** to your bookmarks bar. You can also copy the bookmark URL and paste it into a new bookmark’s URL field. Open an individual X or Twitter post, then click the saved bookmark. XFrame Downloader opens in the same tab and automatically loads the post preview.
 
 ## Run locally
 
