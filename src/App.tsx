@@ -31,7 +31,7 @@ function downloadBlob(blob: Blob, name: string) {
 function Options<T extends string | number>({ label, value, values, onChange, disabled, className = '' }: { label: string; value: T; values: { value: T; label: string; icon?: React.ReactNode }[]; onChange: (value: T) => void; disabled?: boolean; className?: string }) {
   return <div className={`segmented ${className}`} role="group" aria-label={label}>{values.map(item => <button key={item.value} type="button" disabled={disabled} aria-pressed={value === item.value} className={value === item.value ? 'active' : ''} onClick={() => onChange(item.value)}>{item.icon}{item.label}</button>)}</div>;
 }
-function Preview({ post, settings, selection, demo, videoUrl }: { post: Post; settings: ExportSettings; selection?: MediaSelection; demo: boolean; videoUrl?: string }) {
+function Preview({ post, settings, selection, demo, videoUrl, centerOnLoad }: { post: Post; settings: ExportSettings; selection?: MediaSelection; demo: boolean; videoUrl?: string; centerOnLoad: boolean }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: 600, height: 550, scale: .8 });
@@ -42,6 +42,14 @@ function Preview({ post, settings, selection, demo, videoUrl }: { post: Post; se
     const observer = new ResizeObserver(measure); observer.observe(outer); observer.observe(frame); measure();
     return () => observer.disconnect();
   }, [post, settings, selection]);
+  useEffect(() => {
+    if (!centerOnLoad) return;
+    const frame = window.requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      outerRef.current?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [centerOnLoad]);
   const media = getSelectedMedia(post, selection);
   return <div className="preview-stage" ref={outerRef}><div className="preview-scaled-space" style={{ width: bounds.width * bounds.scale, height: bounds.height * bounds.scale }}><div className="preview-scaled-frame" style={{ transform: `scale(${bounds.scale})` }}><PostFrameView ref={frameRef} post={post} settings={settings} selection={selection} videoUrl={!demo && media?.type !== 'photo' ? videoUrl : undefined}/></div></div></div>;
 }
@@ -51,6 +59,7 @@ export default function App() {
   const [demo, setDemo] = useState(true);
   const [frameItPost] = useState(() => readFrameItPost(window.location.hash));
   const [url, setUrl] = useState(frameItPost);
+  const [centerPreview, setCenterPreview] = useState(false);
   const [settings, setSettings] = useState<ExportSettings>(storedSettings);
   const [selection, setSelection] = useState<MediaSelection | undefined>(() => firstMotion(DEMO_POST));
   const [mode, setMode] = useState<'image' | 'video'>(() => firstMotion(DEMO_POST) ? 'video' : 'image');
@@ -76,7 +85,7 @@ export default function App() {
   const videoKey = videoMode && !demo && selectedMedia ? `${post.id}:${selection?.postId}:${selectedMedia.id}:${settings.videoQuality}` : undefined;
   const readyVideo = videoSource && videoSource.key === videoKey ? videoSource : null;
 
-  const load = useCallback(async (postUrl: string) => {
+  const load = useCallback(async (postUrl: string, source: 'frame-it' | 'manual') => {
     if (!postUrl.trim() || taskRef.current) return;
     const controller = new AbortController();
     taskRef.current = controller;
@@ -91,6 +100,7 @@ export default function App() {
       setDemo(false);
       setSelection(motion);
       setMode(motion ? 'video' : 'image');
+      setCenterPreview(source === 'frame-it');
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'The post could not be loaded. Please try again.');
     } finally {
@@ -106,7 +116,7 @@ export default function App() {
   useEffect(() => {
     if (!frameItPost) return;
     // Let Strict Mode clean up its first mount before starting the request.
-    const timer = window.setTimeout(() => { void load(frameItPost); }, 0);
+    const timer = window.setTimeout(() => { void load(frameItPost, 'frame-it'); }, 0);
     return () => window.clearTimeout(timer);
   }, [frameItPost, load]);
   useEffect(() => {
@@ -143,7 +153,7 @@ export default function App() {
   function update<K extends keyof ExportSettings>(key: K, value: ExportSettings[K]) { setSettings(current => ({ ...current, [key]: value })); setNotice(''); }
   function submitPost(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void load(url);
+    void load(url, 'manual');
   }
   async function save() {
     if (taskRef.current || !exportRef.current) return;
@@ -196,7 +206,7 @@ export default function App() {
         </aside>
         <div className="preview-panel"><div className="preview-toolbar"><div><span className="preview-dot"/>Live preview{demo && <span className="sample-label">SAMPLE POST</span>}</div><span className="preview-size"><Maximize size={13}/>{dimensions.length < 35 ? dimensions : 'Large layout'}</span></div>
           {mediaList.length > 1 && <div className="media-selector"><span>Media</span>{mediaList.every(item => item.media.type === 'photo') && <button aria-pressed={!selection} disabled={busy} onClick={() => { setSelection(undefined); setMode('image'); }}>All images</button>}{mediaList.map((item, i) => <button key={`${item.postId}-${item.media.id}`} disabled={busy} aria-pressed={selection?.mediaId === item.media.id && selection?.postId === item.postId} onClick={() => { setSelection({ postId: item.postId, mediaId: item.media.id }); setMode(item.media.type === 'photo' ? 'image' : 'video'); }}>{item.media.type === 'photo' ? <ImageIcon size={12}/> : <Film size={12}/>} {i + 1}</button>)}<small>One attachment. Full frame.</small></div>}
-          <Preview post={post} settings={settings} selection={selection} demo={demo} videoUrl={readyVideo?.url}/>
+          <Preview post={post} settings={settings} selection={selection} demo={demo} videoUrl={readyVideo?.url} centerOnLoad={centerPreview}/>
           <div className="preview-bottom"><span><Check size={14}/>No watermark. Just the post.</span><span>{videoMode ? <><Clapperboard size={14}/>Framed video</> : <><ImageIcon size={14}/>High-resolution image</>}</span></div>
         </div>
       </section>
