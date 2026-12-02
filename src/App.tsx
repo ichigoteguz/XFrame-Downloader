@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Check, CircleHelp, Clapperboard, Crop, ExternalLink, Film, Github, Image as ImageIcon, Link2, LoaderCircle, Maximize, Moon, RotateCcw, ShieldCheck, Sun, X } from 'lucide-react';
 import { Brand, BrandMark } from './Brand';
+import { FrameItSetup } from './FrameItSetup';
+import { readFrameItPost } from './frameIt';
 import { useSiteTheme } from './siteTheme';
 import type { SiteTheme } from './siteTheme';
 import { DEFAULT_SETTINGS, LIMITS } from './types';
@@ -47,7 +49,7 @@ export default function App() {
   const [siteTheme, setSiteTheme] = useSiteTheme();
   const [post, setPost] = useState<Post>(DEMO_POST);
   const [demo, setDemo] = useState(true);
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(() => readFrameItPost(window.location.hash));
   const [settings, setSettings] = useState<ExportSettings>(storedSettings);
   const [selection, setSelection] = useState<MediaSelection | undefined>(() => firstMotion(DEMO_POST));
   const [mode, setMode] = useState<'image' | 'video'>(() => firstMotion(DEMO_POST) ? 'video' : 'image');
@@ -153,7 +155,7 @@ export default function App() {
       <section className="intro"><div className="intro-content"><div className="eyebrow"><span/><span>THE POST. THE CONTEXT. THE WHOLE PICTURE.</span></div><h1>Keep the <span>whole post.</span></h1><p className="intro-description">For that one friend who doesn't want to create a Twitter account, so sharing memes becomes more difficult than it has to be.</p><div className="format-pills"><span><ImageIcon size={14}/>Images</span><i>+</i><span><Film size={14}/>Framed videos</span><span className="private-pill"><ShieldCheck size={13}/>Made in your browser</span></div></div>
       <div className="intro-art" aria-hidden="true"><img className="hero-art-light" src={`${import.meta.env.BASE_URL}art/precision-studio.jpg`} alt="" width="1200" height="896" fetchPriority="high"/><img className="hero-art-dark" src={`${import.meta.env.BASE_URL}art/night-signal.jpg`} alt="" width="1200" height="896" decoding="async"/></div>
       <form className="url-form" onSubmit={load}><Link2 size={19}/><label className="sr-only" htmlFor="post-url">X or Twitter post URL</label><input id="post-url" type="url" value={url} onChange={event => setUrl(event.target.value)} placeholder="Paste an X / Twitter post link…" required disabled={busy} autoComplete="off" spellCheck={false}/><button type="submit" disabled={busy || !url.trim()}>{phase === 'loading' ? <LoaderCircle size={17} className="spin"/> : null}<span>{phase === 'loading' ? 'Loading…' : 'Load post'}</span>{phase !== 'loading' && <ArrowRight size={17}/>}</button></form>
-      <div className="url-hint">Public posts only. No sign-in. No watermark.</div>
+      <FrameItSetup/>
       {help && <div className="help-panel"><button aria-label="Close help" onClick={() => setHelp(false)}><X size={17}/></button><b>One link. A little context. Ready to share.</b><p>Copy the link to a public X post, paste it above, and choose your look. Pick a single video to give it the full media area, then download an MP4 with the post around it. Photos and text-only posts download as images.</p><p>Posts load through FxTwitter. Your downloads are created on your device. Video export is designed for desktop Chrome and Edge and supports clips up to {VIDEO_DURATION_LIMIT}. Larger files take longer; keep this tab open until the download starts.</p></div>}
       </section>
       <div className="workspace-heading"><div><span className="tiny-dot"/>YOUR STUDIO</div><span>{demo ? 'A little preview of what’s possible' : `@${post.author.handle} · Post loaded`}</span></div>

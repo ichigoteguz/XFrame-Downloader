@@ -26,6 +26,10 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 
 Video preset names describe the moving media inside the card. The complete MP4 includes the surrounding text and frame, so its dimensions can be larger. Video is never cropped or enlarged beyond its source resolution. PNG can preserve transparency; JPEG and MP4 are opaque.
 
+## Frame It bookmark
+
+Select **Add Frame It** below the post URL field and drag **Frame It** to your bookmarks bar. You can also copy the bookmark URL and paste it into a new bookmark’s URL field. Open an individual X or Twitter post, then click the saved bookmark. XFrame Downloader opens in the same tab with the post link filled in. Select **Load post** to load the preview.
+
 ## Run locally
 
 Use Node.js 24 and pnpm 11.25.0:

@@ -5,7 +5,8 @@ const object = (value: unknown): Json => value && typeof value === 'object' && !
 const string = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
 const number = (value: unknown, fallback = 0) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const POST_HOSTS = new Set(['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com']);
+export const POST_HOSTS: ReadonlySet<string> = new Set(['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com']);
+export const POST_PATH = /^\/(?:[A-Za-z0-9_]{1,30}\/status|i\/web\/status)\/(\d{1,25})(?:\/(?:photo|video)\/\d+)?(?:\/([A-Za-z]{2}))?\/?$/;
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const X_TEXT_ESCAPES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>' };
 
@@ -17,7 +18,7 @@ function parsePostLink(input: string): { id: string; language?: string } {
   if (!['https:', 'http:'].includes(url.protocol) || !POST_HOSTS.has(url.hostname.toLowerCase()) || url.username || url.password || url.port) {
     throw new Error('Use a post link from x.com or twitter.com.');
   }
-  const match = url.pathname.match(/^\/(?:[A-Za-z0-9_]{1,30}\/status|i\/web\/status)\/(\d{1,25})(?:\/(?:photo|video)\/\d+)?(?:\/([A-Za-z]{2}))?\/?$/);
+  const match = url.pathname.match(POST_PATH);
   if (!match) throw new Error('That link is not a post. Copy the URL of an individual X post.');
   return { id: match[1], language: match[2]?.toLowerCase() };
 }

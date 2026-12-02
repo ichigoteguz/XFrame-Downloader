@@ -75,6 +75,16 @@ button svg,a svg{flex-shrink:0}
 .url-form button:hover:not(:disabled){background:var(--accent-text)}
 .url-form button:disabled{opacity:.55}
 .url-hint{grid-column:1/-1;font-size:11px;color:var(--muted);margin-top:13px;letter-spacing:.1px}
+.bookmarklet-toggle{background:none;color:var(--accent-text);font:inherit;margin-inline-start:10px;padding:4px 2px;text-decoration:underline;text-underline-offset:3px}
+.bookmarklet-setup{max-width:440px;margin-top:10px;padding:12px 14px;background:var(--accent-soft);border:1px solid var(--line);border-radius:8px;text-align:left;font-size:12px;line-height:1.55}
+.bookmarklet-setup p{margin:0}
+.bookmarklet-setup b{color:var(--ink)}
+.bookmarklet-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.bookmarklet-actions>a,.bookmarklet-actions>button{border:1px solid var(--line);border-radius:5px;background:none;color:var(--accent-text);padding:5px 9px;font:inherit;font-weight:700}
+.bookmarklet-actions>a{cursor:grab}
+.bookmarklet-actions>a:active{cursor:grabbing}
+.bookmarklet-setup [role="status"] p{margin-top:8px}
+.bookmarklet-setup input{width:100%;margin-top:5px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:5px;padding:5px}
 .help-panel{grid-column:1/-1;position:relative;text-align:left;margin:22px 0 0;background:var(--accent-soft);border:1px solid var(--line);border-radius:10px;padding:24px 32px 24px 24px;color:var(--muted);font-size:13px;line-height:1.7}
 .help-panel b{color:var(--ink);font-size:15px}
 .help-panel p:last-child{margin-bottom:0}
@@ -307,6 +317,7 @@ button svg,a svg{flex-shrink:0}
   .url-form>svg{width:16px}.url-form input{font-size:12px;padding-left:8px;padding-right:7px}
   .url-form button{height:44px;min-width:103px;font-size:12px;padding:0 11px;gap:6px}.url-form button>svg{width:15px}
   .url-hint{grid-column:1;grid-row:4;font-size:10px;margin-top:12px;text-align:center}.help-panel{grid-row:5;padding:23px 30px 23px 20px;font-size:12px}
+  .bookmarklet-setup{margin-inline:auto}
   .workspace-heading{font-size:10px;margin-top:29px;margin-left:17px;margin-right:17px;gap:12px;align-items:flex-start}
   .workspace-heading>div{font-size:10px;letter-spacing:1.2px;white-space:nowrap}.workspace-heading>span{text-align:right;max-width:150px;line-height:1.5}
   .workspace,.download-bar,.status-area{margin-left:14px;margin-right:14px}.preview-toolbar{padding:12px 15px;gap:9px}.preview-size{font-size:9px}
