@@ -1,7 +1,6 @@
 import { ALL_FORMATS, BlobSource, Conversion, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo } from 'mediabunny';
-import { LIMITS } from './types';
 import type { VideoWorkerRequest, VideoWorkerResponse } from './video';
-import { assertSourceSize, assertVideoDuration } from './videoLimits';
+import { assertFrame, assertSourceSize, assertVideoDuration } from './videoLimits';
 import { createVideoTarget } from './videoTarget';
 
 const scope = self as unknown as { postMessage: (message: VideoWorkerResponse) => void; addEventListener: (type: 'message', listener: (event: MessageEvent<VideoWorkerRequest>) => void) => void };
@@ -21,8 +20,8 @@ async function convert({ source, frame }: VideoWorkerRequest) {
     const duration = await video.computeDuration();
     assertVideoDuration(duration);
     assertSourceSize(source.size);
+    assertFrame(frame);
     const { width, height, aperture } = frame;
-    if (!aperture || source.size > LIMITS.sourceBytes || width * height > LIMITS.videoPixels || width > LIMITS.videoSide || height > LIMITS.videoSide) throw new Error('This export exceeds the browser video limits. Choose a smaller size.');
     const quality = new Quality({ bitrate: Math.min(12_000_000, Math.max(3_000_000, width * height * 3)) });
     if (!(await canEncodeVideo('avc', { width, height, frameRate: 30, quality }))) throw new Error(`Your browser cannot encode H.264 at ${width} × ${height}. Try 720p, a smaller background, or desktop Chrome/Edge.`);
     bitmap = await createImageBitmap(frame.blob);

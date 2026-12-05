@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DEFAULT_SETTINGS } from './types';
+import { DEFAULT_SETTINGS, LIMITS } from './types';
 import { getFrameDimensions } from './render';
 import { allMedia, firstMotion, getSelectedMedia, PostFrameView } from './PostCard';
 import { DEMO_POST } from './demo';
@@ -28,8 +28,33 @@ describe('shared frame geometry', () => {
     expect(result.width % 2).toBe(0);
     expect(result.height % 2).toBe(0);
   });
-  it('rejects oversized images before allocation', () => {
-    expect(() => getFrameDimensions(element(600, 4000), { ...DEFAULT_SETTINGS, scale: 4 })).toThrow(/above the image export limit/);
+  it('preserves 1080p media in the tall translated repost', () => {
+    vi.stubGlobal('getComputedStyle', () => ({ borderTopLeftRadius: '13px' }));
+    const result = getFrameDimensions(element(600, 1432, { x: 51, y: 450, width: 498, height: 280 }), { ...DEFAULT_SETTINGS, videoQuality: 1080 }, { videoMode: true, videoSize: { width: 1080, height: 608 } });
+    expect(result).toMatchObject({ width: 1302, height: 3106, limited: false });
+    expect(result.aperture?.width).toBeCloseTo(1080);
+  });
+  it.each([[2831, 1592], [600, 3000]])('fits a %i × %i video layout while keeping the full frame and slot proportional', (width, height) => {
+    vi.stubGlobal('getComputedStyle', () => ({ borderTopLeftRadius: '13px' }));
+    const size = getFrameDimensions(element(width, height, { x: 51, y: 450, width: 498, height: 280 }), { ...DEFAULT_SETTINGS, videoQuality: 1080 }, { videoMode: true, videoSize: { width: 1080, height: 608 } });
+    expect(size.limited).toBe(true);
+    expect(size.width % 2).toBe(0);
+    expect(size.height % 2).toBe(0);
+    expect(size.width * size.height).toBeLessThanOrEqual(LIMITS.videoPixels);
+    expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(LIMITS.videoSide);
+    expect(size.width / size.height).toBeCloseTo(width / height, 2);
+    expect(size.aperture?.width).toBeCloseTo(498 * size.ratio);
+    expect(size.aperture?.y).toBeCloseTo(450 * size.ratio);
+  });
+  it('keeps the exact image scale above the old limits', () => {
+    const settings = { ...DEFAULT_SETTINGS, scale: 4 } as const;
+    expect(getFrameDimensions(element(2831, 1592), settings)).toMatchObject({ width: 11324, height: 6368, ratio: 4 });
+    expect(getFrameDimensions(element(600, 4096), settings).height).toBe(16384);
+  });
+  it('rejects images above either new limit before allocation', () => {
+    const settings = { ...DEFAULT_SETTINGS, scale: 4 } as const;
+    expect(() => getFrameDimensions(element(600, 4097), settings)).toThrow(/above the image export limit/);
+    expect(() => getFrameDimensions(element(2500, 2500), settings)).toThrow(/above the image export limit/);
   });
   it('requires an aperture for video export', () => {
     expect(() => getFrameDimensions(element(600, 750), DEFAULT_SETTINGS, { videoMode: true, videoSize: { width: 1280, height: 720 } })).toThrow(/Select a video/);

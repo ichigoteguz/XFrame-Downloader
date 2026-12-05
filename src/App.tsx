@@ -67,7 +67,7 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [dimensions, setDimensions] = useState('');
+  const [{ dimensions, videoFrameLimited }, setFrameSize] = useState({ dimensions: '', videoFrameLimited: false });
   const [help, setHelp] = useState(false);
   const [videoSource, setVideoSource] = useState<{ key: string; blob: Blob; info: VideoInfo; url: string } | null>(null);
   const [videoCheck, setVideoCheck] = useState<'idle' | 'loading' | 'ready' | 'error' | 'canceled'>('idle');
@@ -144,8 +144,17 @@ export default function App() {
     const node = exportRef.current;
     if (!node) return;
     const update = () => {
-      if (videoMode && !readyVideo) { setDimensions(videoCheck === 'error' ? 'Video unavailable' : videoCheck === 'canceled' ? 'Video canceled' : demo ? 'Load a video post' : !browserSupportsVideo ? 'Video not supported' : 'Checking video…'); return; }
-      try { const size = getFrameDimensions(node, settings, videoMode && readyVideo ? { videoMode: true, videoSize: readyVideo.info } : {}); setDimensions(`${size.width.toLocaleString()} × ${size.height.toLocaleString()} px`); } catch (e) { setDimensions(e instanceof Error ? e.message : 'Layout is too large'); }
+      if (videoMode && !readyVideo) {
+        const dimensions = videoCheck === 'error' ? 'Video unavailable' : videoCheck === 'canceled' ? 'Video canceled' : demo ? 'Load a video post' : !browserSupportsVideo ? 'Video not supported' : 'Checking video…';
+        setFrameSize({ dimensions, videoFrameLimited: false });
+        return;
+      }
+      try {
+        const size = getFrameDimensions(node, settings, videoMode && readyVideo ? { videoMode: true, videoSize: readyVideo.info } : {});
+        setFrameSize({ dimensions: `${size.width.toLocaleString()} × ${size.height.toLocaleString()} px`, videoFrameLimited: size.limited });
+      } catch (e) {
+        setFrameSize({ dimensions: e instanceof Error ? e.message : 'Layout is too large', videoFrameLimited: false });
+      }
     };
     const observer = new ResizeObserver(update); observer.observe(node); update();
     return () => observer.disconnect();
@@ -165,7 +174,7 @@ export default function App() {
       if (videoMode && readyVideo) {
         const frame = await captureFrame(exportRef.current, settings, { videoMode: true, videoSize: readyVideo.info });
         if (controller.signal.aborted) return;
-        setDimensions(`${frame.width.toLocaleString()} × ${frame.height.toLocaleString()} px`); setPhase('exporting');
+        setPhase('exporting');
         blob = await exportVideo(readyVideo.blob, frame, { signal: controller.signal, onProgress: setProgress });
       } else {
         const frame = await captureFrame(exportRef.current, settings); blob = frame.blob;
@@ -212,10 +221,10 @@ export default function App() {
         <div className="preview-panel"><div className="preview-toolbar"><div><span className="preview-dot"/>Live preview{demo && <span className="sample-label">SAMPLE POST</span>}</div><span className="preview-size"><Maximize size={13}/>{dimensions.length < 35 ? dimensions : 'Large layout'}</span></div>
           {mediaList.length > 1 && <div className="media-selector"><span>Media</span>{mediaList.every(item => item.media.type === 'photo') && <button aria-pressed={!selection} disabled={busy} onClick={() => { setSelection(undefined); setMode('image'); }}>All images</button>}{mediaList.map((item, i) => <button key={`${item.postId}-${item.media.id}`} disabled={busy} aria-pressed={selection?.mediaId === item.media.id && selection?.postId === item.postId} onClick={() => { setSelection({ postId: item.postId, mediaId: item.media.id }); setMode(item.media.type === 'photo' ? 'image' : 'video'); }}>{item.media.type === 'photo' ? <ImageIcon size={12}/> : <Film size={12}/>} {i + 1}</button>)}<small>One attachment. Full frame.</small></div>}
           <Preview post={post} settings={settings} selection={selection} demo={demo} videoUrl={readyVideo?.url} centerOnLoad={centerPreview}/>
-          <div className="preview-bottom"><span><Check size={14}/>No watermark. Just the post.</span><span>{videoMode ? <><Clapperboard size={14}/>Framed video</> : <><ImageIcon size={14}/>High-resolution image</>}</span></div>
+          <div className="preview-bottom"><span><Check size={14}/>No watermark. Just the post.</span><span>{videoMode ? <><Clapperboard size={14}/>{videoFrameLimited ? 'Scaled to fit video export' : 'Framed video'}</> : <><ImageIcon size={14}/>High-resolution image</>}</span></div>
         </div>
       </section>
-      <section className="download-bar" aria-label="Download export"><div className="export-summary"><span className="export-icon">{videoMode ? <Film size={20}/> : <ImageIcon size={20}/>}</span><div><b>{videoMode ? 'A video worth keeping in context.' : 'A post worth keeping.'}</b><span>{videoMode ? `MP4 · ${settings.videoQuality}p media · Audio preserved` : `${settings.format.toUpperCase()} · ${settings.scale}× resolution`}{dimensions.length < 35 ? ` · ${dimensions}` : ''}</span></div></div><div className="download-actions">{(busy || downloading) && <button className="cancel-button" onClick={cancel}>Cancel</button>}<button className="download-button" onClick={save} disabled={busy || (videoMode && !readyVideo && !retryVideo)}>{busy || (videoMode && videoCheck === 'loading') ? <LoaderCircle className="spin" size={18}/> : <ArrowDownToLine size={18}/>}<span>{phase === 'loading' ? 'Loading post…' : phase === 'preparing' ? 'Preparing…' : phase === 'exporting' ? `Exporting ${Math.round(progress * 100)}%` : videoMode && videoCheck === 'loading' ? downloadLabel : retryVideo ? 'Retry video' : `Download ${videoMode ? 'video' : 'image'}`}</span>{!busy && <span className="download-extension">{videoMode ? '.mp4' : `.${settings.format}`}</span>}</button></div>{downloading && downloadPercent !== undefined && <div className="export-progress" role="progressbar" aria-label="Video download progress" aria-valuenow={downloadPercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${downloadPercent}%` }}/></div>}{phase === 'exporting' && <div className="export-progress" role="progressbar" aria-label="Video export progress" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress * 100}%` }}/></div>}</section>
+      <section className="download-bar" aria-label="Download export"><div className="export-summary"><span className="export-icon">{videoMode ? <Film size={20}/> : <ImageIcon size={20}/>}</span><div><b>{videoMode ? 'A video worth keeping in context.' : 'A post worth keeping.'}</b><span>{videoMode ? `MP4${videoFrameLimited ? '' : ` · ${settings.videoQuality}p media`} · Audio preserved` : `${settings.format.toUpperCase()} · ${settings.scale}× resolution`}{dimensions.length < 35 ? ` · ${dimensions}` : ''}</span></div></div><div className="download-actions">{(busy || downloading) && <button className="cancel-button" onClick={cancel}>Cancel</button>}<button className="download-button" onClick={save} disabled={busy || (videoMode && !readyVideo && !retryVideo)}>{busy || (videoMode && videoCheck === 'loading') ? <LoaderCircle className="spin" size={18}/> : <ArrowDownToLine size={18}/>}<span>{phase === 'loading' ? 'Loading post…' : phase === 'preparing' ? 'Preparing…' : phase === 'exporting' ? `Exporting ${Math.round(progress * 100)}%` : videoMode && videoCheck === 'loading' ? downloadLabel : retryVideo ? 'Retry video' : `Download ${videoMode ? 'video' : 'image'}`}</span>{!busy && <span className="download-extension">{videoMode ? '.mp4' : `.${settings.format}`}</span>}</button></div>{downloading && downloadPercent !== undefined && <div className="export-progress" role="progressbar" aria-label="Video download progress" aria-valuenow={downloadPercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${downloadPercent}%` }}/></div>}{phase === 'exporting' && <div className="export-progress" role="progressbar" aria-label="Video export progress" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress * 100}%` }}/></div>}</section>
       <div className="status-area" aria-live="polite">{error && <div className="status-message error" role="alert"><CircleHelp size={17}/><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={15}/></button></div>}{notice && <div className="status-message success"><Check size={17}/>{notice}</div>}{!error && !notice && demo && videoMode && <p>Paste a post link to export its video. You can try an image download with this sample.</p>}{!error && !notice && !demo && videoMode && !browserSupportsVideo && <p>Video export needs desktop Chrome or Edge with H.264 support. Image export is still available.</p>}{!error && dimensions.length >= 35 && <p className="dimension-warning">{dimensions}</p>}</div>
       <div className="features-row"><div><span className="feature-number">01</span><b>Paste a post</b><span>Bring the link. We’ll bring the context.</span></div><div><span className="feature-number">02</span><b>Find your frame</b><span>Your theme, your background, your style.</span></div><div><span className="feature-number">03</span><b>Keep it moving</b><span>Download an image or a framed video.</span></div></div>
     </main><footer className="site-footer"><div className="footer-brand"><BrandMark/>XFrame Downloader<span>Keep the whole post.</span></div><span className="footer-credit">Developed with OpenAI Codex</span><a href="https://docs.fxembed.com/api/introduction/" target="_blank" rel="noreferrer">Post data by FxTwitter<ArrowRight size={12}/></a></footer>

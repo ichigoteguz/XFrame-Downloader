@@ -48,6 +48,11 @@ describe('source rendition selection', () => {
 describe('browser memory and geometry guardrails', () => {
   const frame = { blob: new Blob(), width: 1280, height: 1000, aperture: { x: 40, y: 200, width: 1200, height: 675, radius: 16 } };
   it('accepts a valid complete post geometry', () => expect(() => assertFrame(frame)).not.toThrow());
+  it('accepts the larger video geometry up to the pixel and side limits', () => {
+    expect(() => assertFrame({ ...frame, width: 1302, height: 3106 })).not.toThrow();
+    expect(() => assertFrame({ ...frame, width: 4096, height: 2160 })).not.toThrow();
+    expect(() => assertFrame({ ...frame, width: 2160, height: 4096 })).not.toThrow();
+  });
   it('rejects odd dimensions, missing slots, and out-of-bounds slots', () => {
     expect(() => assertFrame({ ...frame, width: 1279 })).toThrow('even');
     expect(() => assertFrame({ ...frame, aperture: undefined })).toThrow('measured');

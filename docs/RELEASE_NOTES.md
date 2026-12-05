@@ -1,3 +1,19 @@
+# v1.2.1 — Larger image and video exports
+
+Published December 5, 2026.
+
+- Export framed MP4s up to 8,847,360 pixels per frame, with up to 4,096 pixels per side. Larger layouts scale proportionally to fit, and the preview shows the resulting export dimensions.
+- Export PNG and JPG images up to 80 million pixels, with up to 16,384 pixels per side. Image export uses one canvas to reduce peak memory while preserving the selected scale.
+- The reported translated repost now exports at 1,302 × 3,106 with 1080p media. The wide layout also exported as a 3,964 × 2,230 MP4 and as 11,324 × 6,368 PNG and JPG images. [Post used for verification](https://x.com/nayibbukele/status/2129078761974862119/en).
+
+All 115 tests, TypeScript, and the production build passed.
+
+[Open XFrame Downloader](https://ichigoteguz.github.io/XFrame-Downloader/).
+
+Developed with OpenAI Codex.
+
+---
+
 # v1.2.0 — Repost attribution and Frame It
 
 Published December 5, 2026.

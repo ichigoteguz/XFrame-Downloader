@@ -1,6 +1,6 @@
 # XFrame Downloader
 
-**Stable release: [v1.2.0](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.2.0).**
+**Stable release: [v1.2.1](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.2.1).**
 
 Keep the whole post. Export public X/Twitter posts as images, or download a video playing inside its original post frame.
 
@@ -52,7 +52,7 @@ pnpm preview
 
 Desktop Chromium browsers with WebCodecs H.264 support are the video target. Codec availability depends on the device and browser; image exports remain available when video encoding is unsupported. Phone video export is not a launch guarantee.
 
-Application guardrails: 10-minute videos, 256 MiB input, 512 MiB output, 30 fps output, 4 million output pixels and 4096 pixels per side. Image exports allow 16 million pixels and 8192 pixels per side. These are application limits, not universal browser limits. Oversized combinations are rejected rather than silently resized. Start with 720p for longer videos and keep the tab open until the download starts.
+Framed video exports support up to 10 minutes, 256 MiB input, 512 MiB output, 30 fps, 8,847,360 pixels per frame, and 4,096 pixels per side. Larger video layouts scale down as a whole, and the preview shows the export dimensions. PNG and JPG exports support up to 80 million pixels and 16,384 pixels per side at the selected scale. Large exports depend on the browser's canvas, encoder, and available memory. Start with 720p for longer videos and keep the tab open until the download starts.
 
 Encoded output is assembled from bounded chunks with support for normal MP4 metadata rewrites, avoiding one growing JavaScript buffer. The complete input and output still use browser-managed Blob storage, so these limits do not guarantee a particular amount of RAM or support for every device. Input download progress, cancellation, and retry are available. [The longer-video roadmap](docs/LONGER_VIDEOS.md) describes the next step toward practical limits based on disk space.
 

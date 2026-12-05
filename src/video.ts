@@ -1,20 +1,13 @@
 import { ALL_FORMATS, BlobSource, EncodedPacketSink, Input } from 'mediabunny';
 import { LIMITS, type FrameSnapshot, type MediaFormat, type PostMedia } from './types';
-import { assertSourceSize, assertOutputSize, assertVideoDuration } from './videoLimits';
-export { assertSourceSize, assertOutputSize, assertVideoDuration } from './videoLimits';
+import { assertFrame, assertSourceSize, assertOutputSize, assertVideoDuration } from './videoLimits';
+export { assertFrame, assertSourceSize, assertOutputSize, assertVideoDuration } from './videoLimits';
 
 export interface VideoInfo { width: number; height: number; duration: number; hasAudio: boolean; videoCodec: string | null; audioCodec: string | null }
 export interface ExportVideoOptions { signal?: AbortSignal; onProgress?: (fraction: number) => void }
 export interface VideoDownloadProgress { loaded: number; total?: number }
 export interface VideoWorkerRequest { type: 'start'; source: Blob; frame: FrameSnapshot }
 export type VideoWorkerResponse = { type: 'progress'; progress: number } | { type: 'result'; blob: Blob } | { type: 'error'; message: string };
-
-export function assertFrame(frame: FrameSnapshot): void {
-  const { width, height, aperture } = frame;
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || width % 2 || height % 2) throw new Error('Video export needs positive, even pixel dimensions.');
-  if (width > LIMITS.videoSide || height > LIMITS.videoSide || width * height > LIMITS.videoPixels) throw new Error('This framed video is too large for browser export. Choose 720p or a smaller background.');
-  if (!aperture || !Object.values(aperture).every(Number.isFinite) || aperture.width <= 0 || aperture.height <= 0 || aperture.radius < 0 || aperture.x < 0 || aperture.y < 0 || aperture.x + aperture.width > width + 1 || aperture.y + aperture.height > height + 1) throw new Error('The selected video area could not be measured. Try the export again.');
-}
 
 function formatDimensions(format: MediaFormat): { width: number; height: number } {
   const match = format.url.match(/\/(\d{2,5})x(\d{2,5})\//);
