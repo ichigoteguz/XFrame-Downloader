@@ -287,8 +287,9 @@ async function embedAssets(post: Post, signal?: AbortSignal): Promise<void> {
 }
 
 export async function loadPost(input: string, signal?: AbortSignal): Promise<Post> {
-  const { id, language } = parsePostLink(input);
-  const endpoint = new URL(`https://api.fxtwitter.com/2/status/${id}`);
+  const submittedUrl = input.trim();
+  const { id: submittedId, language } = parsePostLink(submittedUrl);
+  const endpoint = new URL(`https://api.fxtwitter.com/2/status/${submittedId}`);
   if (language) endpoint.searchParams.set('lang', language);
   try {
     const payload = await timedRequest(endpoint.href, signal, async response => {
@@ -296,7 +297,20 @@ export async function loadPost(input: string, signal?: AbortSignal): Promise<Pos
       try { return object(await response.json()); } catch { throw new Error('The post service returned an unexpected response. Please try again later.'); }
     });
     if (payload.code !== 200) throw providerError(number(payload.code, 500));
-    const post = normalizePost(payload.status);
+    const status = object(payload.status);
+    const post = normalizePost(status);
+    if (post.id !== submittedId) {
+      // FxTwitter returns the original status and adds the reposter to that response.
+      const reposter = object(status.reposted_by);
+      const id = string(reposter.id);
+      const name = string(reposter.name).trim();
+      const handle = string(reposter.screen_name);
+      if (/^\d+$/.test(id) && name && /^[A-Za-z0-9_]{1,30}$/.test(handle)) {
+        post.repost = { id: submittedId, url: submittedUrl, user: { id, name, handle } };
+      } else {
+        post.repostAttributionUnavailable = true;
+      }
+    }
     await embedAssets(post, signal);
     return post;
   } catch (error) {

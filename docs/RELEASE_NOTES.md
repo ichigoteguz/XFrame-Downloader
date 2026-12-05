@@ -1,3 +1,19 @@
+# v1.2.0 — Repost attribution and Frame It
+
+Published December 5, 2026.
+
+- Paste a public repost URL to show the reposter’s name and icon above the original author in the preview and in PNG, JPEG, and framed MP4 exports. Quoted posts and their media stay with the original post.
+- Use the Frame It bookmarklet from an individual X or Twitter post to open XFrame Downloader, load the post automatically, and center the preview.
+- If FxTwitter returns the original post without usable repost metadata, the app shows a warning and keeps export available. To preserve attribution, use the URL containing the repost’s own status ID.
+
+All 110 tests, TypeScript, and the production build passed. Browser checks covered the live Bukele repost and the original link, all three post themes, a 9:16 background layout, and PNG and framed MP4 exports. [Repost used for verification](https://x.com/nayibbukele/status/2129078761974862119).
+
+[Open XFrame Downloader](https://ichigoteguz.github.io/XFrame-Downloader/).
+
+Developed with OpenAI Codex.
+
+---
+
 # v1.1.2 — Translated post links
 
 Published November 22, 2026.

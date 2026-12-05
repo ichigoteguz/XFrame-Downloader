@@ -110,7 +110,48 @@ describe('network behavior', () => {
   it.each([401, 403, 404, 429, 500])('handles HTTP-200 JSON error %s', async code => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code }), { status: 200 }))); await expect(loadPost('https://x.com/user/status/20')).rejects.toThrow(code === 404 ? /could not be found/ : code === 429 ? /busy/ : code < 404 ? /private or restricted/ : /temporarily unavailable/); });
   it('handles HTTP errors before parsing JSON', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Bad gateway', { status: 502 }))); await expect(loadPost('https://x.com/user/status/20')).rejects.toThrow(/temporarily unavailable/); });
   it('handles changed and malformed JSON responses', async () => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not json', { status: 200 }))); await expect(loadPost('https://x.com/user/status/20')).rejects.toThrow(/unexpected response/); });
-  it('loads a text post and uses a local avatar fallback', async () => { const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, status: rawPost() }))); vi.stubGlobal('fetch', fetch); const post = await loadPost('https://x.com/user/status/20'); expect(post.text).toBe('Hello world'); expect(fetch).toHaveBeenCalledTimes(1); expect(fetch.mock.calls[0][0]).toBe('https://api.fxtwitter.com/2/status/20'); });
+  it('loads a text post and uses a local avatar fallback', async () => { const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 200, status: rawPost({ id: '20' }) }))); vi.stubGlobal('fetch', fetch); const post = await loadPost('https://x.com/user/status/20'); expect(post.text).toBe('Hello world'); expect(fetch).toHaveBeenCalledTimes(1); expect(fetch.mock.calls[0][0]).toBe('https://api.fxtwitter.com/2/status/20'); });
+  it('keeps attribution tied to each submitted repost ID after canonical resolution', async () => {
+    const originalId = '2129073787836469727';
+    const repostId = '2129078761974862119';
+    const anotherRepostId = '2129078761974862120';
+    const quoteId = '2129014936697278685';
+    const originalUrl = `https://x.com/KirscheVerstahl/status/${originalId}`;
+    const repostUrl = `https://x.com/nayibbukele/status/${repostId}?s=20`;
+    const reposters = new Map([
+      [repostId, { id: '20736511', name: 'Nayib Bukele', screen_name: 'nayibbukele' }],
+      [anotherRepostId, { id: '9007199254740993', name: 'Another Reposter', screen_name: 'another' }],
+    ]);
+    const original = rawPost({ id: originalId, author: { name: 'Kirsche', screen_name: 'KirscheVerstahl' }, quote: rawPost({ id: quoteId, text: 'Jardín mágico' }) });
+    const fetch = vi.fn(async (url: string) => {
+      const requestedId = new URL(url).pathname.split('/').at(-1)!;
+      const response = Response.json({ code: 200, status: { ...original, reposted_by: reposters.get(requestedId) ?? null } });
+      Object.defineProperty(response, 'url', { value: `https://api.fxtwitter.com/2/status/${originalId}` });
+      return response;
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    const repost = await loadPost(repostUrl);
+    const ordinaryPost = await loadPost(originalUrl);
+    const anotherRepost = await loadPost(`https://x.com/another/status/${anotherRepostId}`);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([repostId, originalId, anotherRepostId].map(id => `https://api.fxtwitter.com/2/status/${id}`));
+    expect(repost).toMatchObject({
+      id: originalId, url: originalUrl, author: { handle: 'KirscheVerstahl' }, quote: { id: quoteId, text: 'Jardín mágico' },
+      repost: { id: repostId, url: repostUrl, user: { id: '20736511', name: 'Nayib Bukele', handle: 'nayibbukele' } },
+    });
+    expect(ordinaryPost.repost).toBeUndefined();
+    expect(ordinaryPost.repostAttributionUnavailable).toBeUndefined();
+    expect(anotherRepost).toMatchObject({ id: originalId, repost: { id: anotherRepostId, user: { id: '9007199254740993', name: 'Another Reposter' } } });
+  });
+  it.each([null, { id: '20736511', screen_name: 'nayibbukele' }])('loads the original with a warning when repost metadata is unusable: %j', async reposted_by => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code: 200, status: rawPost({ reposted_by }) })));
+
+    const post = await loadPost('https://x.com/nayibbukele/status/2129078761974862119');
+
+    expect(post).toMatchObject({ id: '1903302115721629989', text: 'Hello world', repostAttributionUnavailable: true });
+    expect(post.repost).toBeUndefined();
+  });
   it('loads the English translation requested by the sample post URL', async () => {
     const id = '2124310644971208818';
     const text = '你好';

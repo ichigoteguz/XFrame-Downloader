@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { DEFAULT_SETTINGS } from './types';
 import { getFrameDimensions } from './render';
-import { allMedia, firstMotion, getSelectedMedia } from './PostCard';
+import { allMedia, firstMotion, getSelectedMedia, PostFrameView } from './PostCard';
 import { DEMO_POST } from './demo';
 
 function element(width: number, height: number, slot?: { x: number; y: number; width: number; height: number }) {
@@ -31,6 +33,19 @@ describe('shared frame geometry', () => {
   });
   it('requires an aperture for video export', () => {
     expect(() => getFrameDimensions(element(600, 750), DEFAULT_SETTINGS, { videoMode: true, videoSize: { width: 1280, height: 720 } })).toThrow(/Select a video/);
+  });
+});
+describe('repost attribution', () => {
+  it.each(['light', 'dim', 'dark'] as const)('renders the attribution above the original author in %s', theme => {
+    const settings = { ...DEFAULT_SETTINGS, theme };
+    const post = { ...DEMO_POST, repost: { id: '2129078761974862119', url: 'https://x.com/nayibbukele/status/2129078761974862119', user: { id: '20736511', name: 'Nayib Bukele', handle: 'nayibbukele' } } };
+    const original = renderToStaticMarkup(createElement(PostFrameView, { post: DEMO_POST, settings }));
+    const repost = renderToStaticMarkup(createElement(PostFrameView, { post, settings }));
+    const row = repost.match(/<div class="post-repost">.*?<\/div>/)?.[0];
+
+    expect(row).toContain('<bdi>Nayib Bukele</bdi> reposted');
+    expect(repost.indexOf(row!)).toBeLessThan(repost.indexOf('<header class="post-author">'));
+    expect(repost.replace(row!, '')).toBe(original);
   });
 });
 describe('attachment selection', () => {

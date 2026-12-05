@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BadgeCheck, Play } from 'lucide-react';
+import { BadgeCheck, Play, Repeat2 } from 'lucide-react';
 import type { Background, ExportSettings, MediaSelection, Post, PostMedia } from './types';
 
 export const BACKGROUNDS: Record<Background, string> = {
@@ -57,9 +57,13 @@ function dateLabel(value: string) {
 interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; quote?: boolean; depth?: number }
 function Card({ post, selection, blankVideo = false, videoUrl, quote = false, depth = 0 }: CardProps) {
   const [playing, setPlaying] = useState(false);
-  useEffect(() => setPlaying(false), [post.id, selection?.postId, selection?.mediaId, videoUrl]);
+  useEffect(() => setPlaying(false), [post.id, post.repost?.id, selection?.postId, selection?.mediaId, videoUrl]);
   const items = selection ? (post.id === selection.postId ? post.media.filter(item => item.id === selection.mediaId) : []) : post.media;
   return <article className={`post-card${quote ? ' quoted-card' : ''}`}>
+    {!quote && post.repost && <div className="post-repost">
+      <Repeat2 size={17} aria-hidden="true"/>
+      <span><bdi>{post.repost.user.name}</bdi> reposted</span>
+    </div>}
     <header className="post-author"><img className="post-avatar" src={post.author.avatar} alt=""/><div className="post-author-label"><div className="post-name">{post.author.name}{post.author.verified && <BadgeCheck className="verified-badge" size={19} aria-label="Verified"/>}</div><div className="post-handle">@{post.author.handle.replace(/^@/, '')}</div></div>{!quote && <XMark/>}</header>
     {post.replyingTo && <p className="post-reply">Replying to <span className="post-link">@{post.replyingTo.replace(/^@/, '')}</span></p>}
     {post.translation ? <>

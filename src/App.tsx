@@ -192,6 +192,11 @@ export default function App() {
       <div className="intro-art" aria-hidden="true"><img className="hero-art-light" src={`${import.meta.env.BASE_URL}art/precision-studio.jpg`} alt="" width="1200" height="896" fetchPriority="high"/><img className="hero-art-dark" src={`${import.meta.env.BASE_URL}art/night-signal.jpg`} alt="" width="1200" height="896" decoding="async"/></div>
       <form className="url-form" onSubmit={submitPost}><Link2 size={19}/><label className="sr-only" htmlFor="post-url">X or Twitter post URL</label><input id="post-url" type="url" value={url} onChange={event => setUrl(event.target.value)} placeholder="Paste an X / Twitter post link…" required disabled={busy} autoComplete="off" spellCheck={false}/><button type="submit" disabled={busy || !url.trim()}>{phase === 'loading' ? <LoaderCircle size={17} className="spin"/> : null}<span>{phase === 'loading' ? 'Loading…' : 'Load post'}</span>{phase !== 'loading' && <ArrowRight size={17}/>}</button></form>
       <FrameItSetup/>
+      <div className="repost-status" aria-live="polite">
+        {phase !== 'loading' && post.repostAttributionUnavailable && <div className="status-message warning">
+          <CircleHelp size={17} aria-hidden="true"/><span>FxTwitter returned a different post ID and could not confirm repost attribution. You can still export the returned post.</span>
+        </div>}
+      </div>
       {help && <div className="help-panel"><button aria-label="Close help" onClick={() => setHelp(false)}><X size={17}/></button><b>One link. A little context. Ready to share.</b><p>Copy the link to a public X post, paste it above, and choose your look. Pick a single video to give it the full media area, then download an MP4 with the post around it. Photos and text-only posts download as images.</p><p>Posts load through FxTwitter. Your downloads are created on your device. Video export is designed for desktop Chrome and Edge and supports clips up to {VIDEO_DURATION_LIMIT}. Larger files take longer; keep this tab open until the download starts.</p></div>}
       </section>
       <div className="workspace-heading"><div><span className="tiny-dot"/>YOUR STUDIO</div><span>{demo ? 'A little preview of what’s possible' : `@${post.author.handle} · Post loaded`}</span></div>

@@ -1,6 +1,6 @@
 # XFrame Downloader
 
-**Stable release: [v1.1.2](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.1.2).**
+**Stable release: [v1.2.0](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.2.0).**
 
 Keep the whole post. Export public X/Twitter posts as images, or download a video playing inside its original post frame.
 
@@ -17,6 +17,7 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 ## Features
 
 - Text, photos, quoted posts, and framed MP4 video up to 10 minutes with audio.
+- Public repost-specific URLs add a “reposted” attribution above the original author in previews and exports.
 - Select one video and give it the complete media area; other attachments are omitted from that export.
 - System, Light (Precision Studio), and Dark (Night Signal) site themes, with distinct artwork and layouts, remembered on this device and independent of the exported card.
 - Light, Dim, and Dark cards; solid and gradient backgrounds; padding and aspect-ratio controls.
@@ -56,6 +57,8 @@ Application guardrails: 10-minute videos, 256 MiB input, 512 MiB output, 30 fps 
 Encoded output is assembled from bounded chunks with support for normal MP4 metadata rewrites, avoiding one growing JavaScript buffer. The complete input and output still use browser-managed Blob storage, so these limits do not guarantee a particular amount of RAM or support for every device. Input download progress, cancellation, and retry are available. [The longer-video roadmap](docs/LONGER_VIDEOS.md) describes the next step toward practical limits based on disk space.
 
 Only public posts are supported. Deleted, protected, restricted, external-player, and live-broadcast content may be unavailable. FxTwitter is an unofficial external dependency and can change or become unavailable. No X credentials are requested. Full threads, batch exports, trimming, WebM, and GIF output are outside this version.
+
+Paste the URL containing the repost’s own status ID to preserve attribution. X may replace that URL with the original post’s link after opening it. The original link, including one copied after that redirect, opens the post without attribution. If FxTwitter resolves the requested ID to another post but omits usable repost metadata, XFrame Downloader shows a warning and lets you export the returned post.
 
 ## Deployment
 
