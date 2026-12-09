@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FALLBACK_AVATAR, loadMediaAsset, loadPost, normalizePost, parsePostUrl, safeMediaUrl } from './provider';
+import { FALLBACK_AVATAR, loadCommunityNotes, loadMediaAsset, loadPost, normalizePost, parsePostUrl, safeMediaUrl } from './provider';
 
 const rawPost = (overrides: Record<string, unknown> = {}) => ({ id: '1903302115721629989', text: 'Hello world', author: { name: 'Example', screen_name: 'example', avatar_url: null, verification: { verified: true } }, created_timestamp: 1742617560, ...overrides });
 const photo = (id: string) => ({ id, type: 'photo', url: `https://pbs.twimg.com/media/${id}.jpg`, width: 1000, height: 800 });
@@ -104,6 +104,83 @@ describe('provider normalization', () => {
     expect(result.poll?.totalVotes).toBe(7); expect(result.poll?.options[0]).toEqual({ label: 'Yes', votes: 5 }); expect(result.author.avatar).toBe(FALLBACK_AVATAR);
   });
   it('rejects malformed primary posts and arbitrary provider media', () => { expect(() => normalizePost({ id: 123 })).toThrow(/unexpected response/); expect(() => normalizePost(rawPost({ media: { all: [{ ...photo('1'), url: 'https://evil.example/a.jpg' }] } }))).toThrow(/safely/); });
+});
+
+describe('Community Notes', () => {
+  const postId = '2130093555305807923';
+  const quoteId = '2129967099359469994';
+  const post = normalizePost(rawPost({ id: postId, community_note: null, quote: rawPost({ id: quoteId, community_note: null }) }));
+  const mainNote = { text: 'Context on the main post.' };
+  const quoteNote = { text: 'Quote context.\n\nexample.org/source…', facets: [
+    { type: 'url', indices: [16, 35], display: 'example.org/source…', replacement: 'https://example.org/source?a=1&amp;b=2' },
+  ] };
+
+  it('normalizes inline note text and links on their own cards', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const inlinePost = normalizePost(rawPost({ id: postId, community_note: mainNote, quote: rawPost({ id: quoteId, community_note: quoteNote }) }));
+    const result = await loadCommunityNotes(inlinePost);
+    expect(result.incomplete).toBe(false);
+    expect(result.notes.get(postId)).toEqual({ text: mainNote.text, links: [] });
+    expect(result.notes.get(quoteId)).toEqual({ text: quoteNote.text, links: [{ start: 16, end: 35, url: 'https://example.org/source?a=1&b=2' }] });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('preserves note text and validates source links and offsets', () => {
+    const community_note = { text: '  🌿 🌱 docs… invalid  ', facets: [
+      { type: 'url', indices: [8, 13], display: 'docs…', replacement: 'https://example.org/docs' },
+      { type: 'url', indices: [9, 16], display: 'invalid', replacement: 'javascript:alert(1)' },
+      { type: 'url', indices: [-1, 8], display: 'unrelated', replacement: 'https://example.org' },
+    ] };
+    expect(normalizePost(rawPost({ community_note })).communityNote).toEqual({ text: '🌿 🌱 docs… invalid', links: [{ start: 6, end: 11, url: 'https://example.org/docs' }] });
+    expect(normalizePost(rawPost({ community_note: { text: ' \n ' } })).communityNote).toBeUndefined();
+  });
+
+  it.each([
+    [mainNote, null, [postId]],
+    [null, quoteNote, [quoteId]],
+    [mainNote, quoteNote, [postId, quoteId]],
+    [null, null, []],
+  ] as const)('finds only notes returned for the requested post IDs (%j, %j)', async (main, quote, ids) => {
+    const fetch = vi.fn(async (url: string) => {
+      const id = new URL(url).pathname.split('/').at(-1);
+      return Response.json({ code: 200, status: rawPost({ id, community_note: id === postId ? main : quote }) });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const result = await loadCommunityNotes(post);
+    expect(result.incomplete).toBe(false);
+    expect([...result.notes.keys()]).toEqual(ids);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([postId, quoteId].map(id => `https://api.fxtwitter.com/2/thread/${id}`));
+  });
+
+  it('keeps the available note when the other lookup fails or resolves to a different ID', async () => {
+    const fetch = vi.fn(async (url: string) => url.endsWith(quoteId)
+      ? Response.json({ code: 200, status: rawPost({ id: postId, community_note: mainNote }) })
+      : new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await loadCommunityNotes({ ...post, quote: { ...post.quote!, communityNote: { text: quoteNote.text, links: [] } } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect([...result.notes.keys()]).toEqual([quoteId]);
+    expect(result.incomplete).toBe(true);
+
+    const mismatched = await loadCommunityNotes(post);
+    expect(mismatched.notes.size).toBe(0);
+    expect(mismatched.incomplete).toBe(true);
+  });
+
+  it('discards late results after cancellation and leaves unavailable quotes alone', async () => {
+    const controller = new AbortController();
+    let finish!: (body: unknown) => void;
+    const fetch = vi.fn(async (_url: string, _options: RequestInit) => ({ ok: true, json: () => new Promise(resolve => { finish = resolve; }) }));
+    vi.stubGlobal('fetch', fetch);
+    const request = loadCommunityNotes({ ...post, quote: undefined, quoteUnavailable: true }, controller.signal);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    controller.abort();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    finish({ code: 200, status: rawPost({ id: postId, community_note: mainNote }) });
+    await expect(request).rejects.toHaveProperty('name', 'AbortError');
+  });
 });
 
 describe('network behavior', () => {

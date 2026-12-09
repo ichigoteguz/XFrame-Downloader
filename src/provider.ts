@@ -1,4 +1,4 @@
-import type { MediaFormat, Post, PostMedia, TextFacet } from './types';
+import type { CommunityNote, CommunityNotesLookup, MediaFormat, Post, PostMedia, TextFacet } from './types';
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
@@ -66,6 +66,40 @@ function facetRange(text: string, value: unknown): [number, number] | undefined 
 
 function safeLink(value: unknown): string | undefined {
   try { const url = new URL(string(value)); return ['http:', 'https:'].includes(url.protocol) ? url.href : undefined; } catch { return undefined; }
+}
+
+function normalizeCommunityNote(value: unknown): CommunityNote | undefined {
+  const note = object(value);
+  const source = string(note.text);
+  const text = source.trim();
+  if (!text) return undefined;
+
+  const trimOffset = source.length - source.trimStart().length;
+  const candidates: CommunityNote['links'] = [];
+  for (const item of array(note.facets)) {
+    const facet = object(item);
+    const url = safeLink(string(facet.replacement).replace(/&amp;/g, '&'));
+    if (facet.type !== 'url' || !url) continue;
+
+    const display = string(facet.display);
+    let range = facetRange(source, facet.indices);
+    if (display && (!range || source.slice(...range) !== display)) {
+      // Some provider offsets are already UTF-16. Verify them against the visible label.
+      const [start, end] = array(facet.indices);
+      if (typeof start !== 'number' || typeof end !== 'number' || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > source.length || source.slice(start, end) !== display) continue;
+      range = [start, end];
+    }
+    if (!range) continue;
+    const start = range[0] - trimOffset;
+    const end = range[1] - trimOffset;
+    if (start >= 0 && end <= text.length) candidates.push({ start, end, url });
+  }
+
+  const links: CommunityNote['links'] = [];
+  for (const link of candidates.sort((a, b) => a.start - b.start)) {
+    if (link.start >= (links.at(-1)?.end ?? 0)) links.push(link);
+  }
+  return { text, links };
 }
 
 function normalizeText(status: Json): Pick<Post, 'text' | 'facets'> {
@@ -189,6 +223,7 @@ export function normalizePost(value: unknown, depth = 0): Post {
   const reply = status.replying_to;
   const translation = object(status.translation);
   const translatedText = string(translation.text).trim();
+  const communityNote = normalizeCommunityNote(status.community_note);
   const result: Post = {
     id, url: `https://x.com/${encodeURIComponent(string(author.screen_name))}/status/${id}`,
     author: { name: string(author.name, string(author.screen_name)), handle: string(author.screen_name), avatar: safeMediaUrl(author.avatar_url) || FALLBACK_AVATAR, verified: object(author.verification).verified === true || author.verified === true },
@@ -200,6 +235,7 @@ export function normalizePost(value: unknown, depth = 0): Post {
     } } : {}),
     media: list.slice(0, 16).flatMap((item, index) => { const itemMedia = normalizeMedia(item, id, index); return itemMedia ? [itemMedia] : []; }),
     ...(reply ? { replyingTo: typeof reply === 'string' ? reply : string(object(reply).screen_name, string(object(object(reply).author).screen_name)) } : {}),
+    ...(communityNote ? { communityNote } : {}),
   };
   if (depth < 1 && Object.keys(quote).length) {
     if (quote.type === 'tombstone' || !quote.author || !quote.id) result.quoteUnavailable = true;
@@ -222,6 +258,28 @@ async function timedRequest<T>(url: string, signal: AbortSignal | undefined, rea
     return result;
   }
   finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+}
+
+export async function loadCommunityNotes(post: Post, signal?: AbortSignal): Promise<CommunityNotesLookup> {
+  signal?.throwIfAborted();
+  const targets = post.quote && post.quote.id !== post.id ? [post, post.quote] : [post];
+  const results = await Promise.allSettled(targets.map(async item => {
+    if (item.communityNote) return item.communityNote;
+    return timedRequest(`https://api.fxtwitter.com/2/thread/${item.id}`, signal, async response => {
+      if (!response.ok) throw providerError(response.status);
+      const payload = object(await response.json());
+      const status = object(payload.status);
+      if (payload.code !== 200 || status.id !== item.id) throw new Error('Community Note lookup failed.');
+      return normalizeCommunityNote(status.community_note);
+    });
+  }));
+  signal?.throwIfAborted();
+
+  const notes = new Map<string, CommunityNote>();
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled' && result.value) notes.set(targets[index].id, result.value);
+  });
+  return { notes, incomplete: results.some(result => result.status === 'rejected') };
 }
 
 function providerError(code: number): Error {

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BadgeCheck, Play, Repeat2 } from 'lucide-react';
-import type { Background, ExportSettings, MediaSelection, Post, PostMedia } from './types';
+import type { Background, CommunityNote, CommunityNotesLookup, ExportSettings, MediaSelection, Post, PostMedia } from './types';
 
 export const BACKGROUNDS: Record<Background, string> = {
   none: 'transparent', white: '#ffffff', gray: '#e7e9ed', black: '#080a0b', blue: '#239de8',
@@ -46,6 +46,18 @@ function PostText({ post }: { post: Post }) {
     return <span key={start} className={link ? 'post-link' : undefined} style={style}>{display}</span>;
   })}</div>;
 }
+function CommunityNoteView({ note }: { note: CommunityNote }) {
+  let cursor = 0;
+  const sources = note.links.map(({ start, end, url }) => {
+    const precedingText = note.text.slice(cursor, start);
+    cursor = end;
+    return <span key={start}>{precedingText}<a href={url} target="_blank" rel="noreferrer">{note.text.slice(start, end)}</a></span>;
+  });
+  return <aside className="post-community-note">
+    <strong>Community Note</strong>
+    <div dir="auto">{sources}{note.text.slice(cursor)}</div>
+  </aside>;
+}
 function XMark() {
   return <svg className="post-x" viewBox="0 0 24 24" aria-label="X" role="img"><path fill="currentColor" d="M18.9 1.5h3.68l-8.04 9.19L24 22.5h-7.4l-5.8-7.58-6.63 7.58H.49l8.6-9.84L0 1.5h7.59l5.24 6.93 6.07-6.93Zm-1.3 18.92h2.04L6.47 3.47H4.28L17.6 20.42Z"/></svg>;
 }
@@ -54,11 +66,12 @@ function dateLabel(value: string) {
   if (!Number.isFinite(date.getTime())) return '';
   return `${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(date)} · ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)}`;
 }
-interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; quote?: boolean; depth?: number }
-function Card({ post, selection, blankVideo = false, videoUrl, quote = false, depth = 0 }: CardProps) {
+interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; depth?: number }
+function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = false, depth = 0 }: CardProps) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => setPlaying(false), [post.id, post.repost?.id, selection?.postId, selection?.mediaId, videoUrl]);
   const items = selection ? (post.id === selection.postId ? post.media.filter(item => item.id === selection.mediaId) : []) : post.media;
+  const note = notes?.get(post.id);
   return <article className={`post-card${quote ? ' quoted-card' : ''}`}>
     {!quote && post.repost && <div className="post-repost">
       <Repeat2 size={17} aria-hidden="true"/>
@@ -85,13 +98,14 @@ function Card({ post, selection, blankVideo = false, videoUrl, quote = false, de
       </div>;
     })}</div>}
     {post.poll && <div className="post-poll">{post.poll.options.map((option, i) => <div className="poll-option" key={i}><span style={{ width: `${post.poll!.totalVotes ? option.votes / post.poll!.totalVotes * 100 : 0}%` }}/><b>{option.label}</b><small>{post.poll!.totalVotes ? Math.round(option.votes / post.poll!.totalVotes * 100) : 0}%</small></div>)}<small>{post.poll.totalVotes.toLocaleString()} votes · Snapshot</small></div>}
-    {post.quote && depth < 3 && <Card post={post.quote} selection={selection} blankVideo={blankVideo} videoUrl={videoUrl} quote depth={depth + 1}/>}
+    {post.quote && depth < 3 && <Card post={post.quote} selection={selection} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes} quote depth={depth + 1}/>}
     {post.quoteUnavailable && <div className="quote-unavailable">This quoted post is unavailable.</div>}
+    {note && <CommunityNoteView note={note}/>}
     {!quote && <footer className="post-date">{dateLabel(post.createdAt)}</footer>}
   </article>;
 }
-export interface PostFrameViewProps { post: Post; settings: ExportSettings; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string }
-export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(function PostFrameView({ post, settings, selection, blankVideo, videoUrl }, ref) {
+export interface PostFrameViewProps { post: Post; settings: ExportSettings; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes'] }
+export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(function PostFrameView({ post, settings, selection, blankVideo, videoUrl, notes }, ref) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardHeight, setCardHeight] = useState(0);
   useLayoutEffect(() => {
@@ -101,7 +115,7 @@ export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(func
     const observer = new ResizeObserver(measure);
     observer.observe(node); measure();
     return () => observer.disconnect();
-  }, [post, selection, settings]);
+  }, [post, selection, settings, notes]);
   const padding = settings.background === 'none' ? 0 : { s: 28, m: 52, l: 80 }[settings.padding];
   let width = 600 + padding * 2;
   let height = cardHeight + padding * 2;
@@ -111,5 +125,5 @@ export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(func
     width = Math.max(width, height * ratio);
     height = width / ratio;
   }
-  return <div ref={ref} className={`post-frame theme-${settings.theme}${settings.background !== 'none' ? ' with-background' : ''}`} data-frame-root style={{ width: Math.ceil(width), minHeight: Math.ceil(height), padding, background: BACKGROUNDS[settings.background] }}><div className="post-card-wrap" ref={cardRef}><Card post={post} selection={selection} blankVideo={blankVideo} videoUrl={videoUrl}/></div></div>;
+  return <div ref={ref} className={`post-frame theme-${settings.theme}${settings.background !== 'none' ? ' with-background' : ''}`} data-frame-root style={{ width: Math.ceil(width), minHeight: Math.ceil(height), padding, background: BACKGROUNDS[settings.background] }}><div className="post-card-wrap" ref={cardRef}><Card post={post} selection={selection} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}/></div></div>;
 });

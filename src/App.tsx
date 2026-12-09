@@ -6,9 +6,9 @@ import { readFrameItPost } from './frameIt';
 import { useSiteTheme } from './siteTheme';
 import type { SiteTheme } from './siteTheme';
 import { DEFAULT_SETTINGS, LIMITS } from './types';
-import type { Background, ExportSettings, MediaSelection, Post } from './types';
+import type { Background, CommunityNotesLookup, ExportSettings, MediaSelection, Post } from './types';
 import { DEMO_POST } from './demo';
-import { loadPost } from './provider';
+import { loadCommunityNotes, loadPost } from './provider';
 import { allMedia, BACKGROUNDS, firstMotion, getSelectedMedia, PostFrameView } from './PostCard';
 import { captureFrame, getFrameDimensions } from './render';
 import { exportVideo, fetchVideo, inspectVideo } from './video';
@@ -31,7 +31,7 @@ function downloadBlob(blob: Blob, name: string) {
 function Options<T extends string | number>({ label, value, values, onChange, disabled, className = '' }: { label: string; value: T; values: { value: T; label: string; icon?: React.ReactNode }[]; onChange: (value: T) => void; disabled?: boolean; className?: string }) {
   return <div className={`segmented ${className}`} role="group" aria-label={label}>{values.map(item => <button key={item.value} type="button" disabled={disabled} aria-pressed={value === item.value} className={value === item.value ? 'active' : ''} onClick={() => onChange(item.value)}>{item.icon}{item.label}</button>)}</div>;
 }
-function Preview({ post, settings, selection, demo, videoUrl, centerOnLoad }: { post: Post; settings: ExportSettings; selection?: MediaSelection; demo: boolean; videoUrl?: string; centerOnLoad: boolean }) {
+function Preview({ post, settings, selection, demo, videoUrl, centerOnLoad, notes }: { post: Post; settings: ExportSettings; selection?: MediaSelection; demo: boolean; videoUrl?: string; centerOnLoad: boolean; notes?: CommunityNotesLookup['notes'] }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: 600, height: 550, scale: .8 });
@@ -41,7 +41,7 @@ function Preview({ post, settings, selection, demo, videoUrl, centerOnLoad }: { 
     const measure = () => setBounds({ width: frame.offsetWidth, height: frame.offsetHeight, scale: Math.min((outer.clientWidth - 64) / frame.offsetWidth, 1) });
     const observer = new ResizeObserver(measure); observer.observe(outer); observer.observe(frame); measure();
     return () => observer.disconnect();
-  }, [post, settings, selection]);
+  }, [post, settings, selection, notes]);
   useEffect(() => {
     if (!centerOnLoad) return;
     const frame = window.requestAnimationFrame(() => {
@@ -51,12 +51,14 @@ function Preview({ post, settings, selection, demo, videoUrl, centerOnLoad }: { 
     return () => window.cancelAnimationFrame(frame);
   }, [centerOnLoad]);
   const media = getSelectedMedia(post, selection);
-  return <div className="preview-stage" ref={outerRef}><div className="preview-scaled-space" style={{ width: bounds.width * bounds.scale, height: bounds.height * bounds.scale }}><div className="preview-scaled-frame" style={{ transform: `scale(${bounds.scale})` }}><PostFrameView ref={frameRef} post={post} settings={settings} selection={selection} videoUrl={!demo && media?.type !== 'photo' ? videoUrl : undefined}/></div></div></div>;
+  return <div className="preview-stage" ref={outerRef}><div className="preview-scaled-space" style={{ width: bounds.width * bounds.scale, height: bounds.height * bounds.scale }}><div className="preview-scaled-frame" style={{ transform: `scale(${bounds.scale})` }}><PostFrameView ref={frameRef} post={post} settings={settings} selection={selection} videoUrl={!demo && media?.type !== 'photo' ? videoUrl : undefined} notes={notes}/></div></div></div>;
 }
 export default function App() {
   const [siteTheme, setSiteTheme] = useSiteTheme();
   const [post, setPost] = useState<Post>(DEMO_POST);
   const [demo, setDemo] = useState(true);
+  const [noteLookup, setNoteLookup] = useState<{ post: Post; result: CommunityNotesLookup }>();
+  const [includeNotes, setIncludeNotes] = useState(false);
   const [frameItPost] = useState(() => readFrameItPost(window.location.hash));
   const [url, setUrl] = useState(frameItPost);
   const [centerPreview, setCenterPreview] = useState(false);
@@ -77,6 +79,8 @@ export default function App() {
   const taskRef = useRef<AbortController | null>(null);
   const videoTaskRef = useRef<AbortController | null>(null);
   const busy = phase !== 'idle';
+  const communityNotes = noteLookup?.post === post ? noteLookup.result : undefined;
+  const visibleNotes = includeNotes ? communityNotes?.notes : undefined;
   const mediaList = allMedia(post);
   const selectedMedia = getSelectedMedia(post, selection);
   const hasVideo = selectedMedia && selectedMedia.type !== 'photo';
@@ -98,6 +102,8 @@ export default function App() {
       const motion = firstMotion(result);
       setPost(result);
       setDemo(false);
+      setIncludeNotes(false);
+      setNoteLookup(undefined);
       setSelection(motion);
       setMode(motion ? 'video' : 'image');
       setCenterPreview(source === 'frame-it');
@@ -113,6 +119,16 @@ export default function App() {
 
   useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* Preferences are optional. */ } }, [settings]);
   useEffect(() => () => taskRef.current?.abort(), []);
+  useEffect(() => {
+    if (demo) return;
+    const controller = new AbortController();
+    void loadCommunityNotes(post, controller.signal).then(result => {
+      if (!controller.signal.aborted) setNoteLookup({ post, result });
+    }, () => {
+      if (!controller.signal.aborted) setNoteLookup({ post, result: { notes: new Map(), incomplete: true } });
+    });
+    return () => controller.abort();
+  }, [post, demo]);
   useEffect(() => {
     if (!frameItPost) return;
     // Let Strict Mode clean up its first mount before starting the request.
@@ -158,7 +174,7 @@ export default function App() {
     };
     const observer = new ResizeObserver(update); observer.observe(node); update();
     return () => observer.disconnect();
-  }, [post, settings, selection, videoMode, readyVideo, videoCheck, demo, browserSupportsVideo]);
+  }, [post, settings, selection, videoMode, readyVideo, videoCheck, demo, browserSupportsVideo, visibleNotes]);
   function update<K extends keyof ExportSettings>(key: K, value: ExportSettings[K]) { setSettings(current => ({ ...current, [key]: value })); setNotice(''); }
   function submitPost(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -213,6 +229,16 @@ export default function App() {
         <aside className="settings-panel"><div className="settings-top"><h2>Make it yours</h2><button className="reset-button" title="Reset appearance" aria-label="Reset appearance" disabled={busy} onClick={() => { setSettings(DEFAULT_SETTINGS); setNotice('Appearance reset.'); }}><RotateCcw size={15}/></button></div>
           <div className="settings-section"><div className="control-label">EXPORT TYPE</div><Options label="Export type" value={mode} values={[{ value: 'image', label: 'Image', icon: <ImageIcon size={15}/> }, { value: 'video', label: 'Video', icon: <Film size={15}/> }]} onChange={value => { setMode(value); if (value === 'video' && !hasVideo) setSelection(firstMotion(post)); }} disabled={busy || !mediaList.some(item => item.media.type !== 'photo')}/>{videoMode && <p className="control-note">The video moves. The post stays.</p>}</div>
           <div className="settings-section"><div className="control-label">POST THEME</div><Options label="Post theme" value={settings.theme} values={[{ value: 'light', label: 'Light', icon: <Sun size={14}/> }, { value: 'dim', label: 'Dim', icon: <Moon size={14}/> }, { value: 'dark', label: 'Dark', icon: <span className="theme-dot"/> }]} onChange={value => update('theme', value)} disabled={busy}/></div>
+          {!demo && (!communityNotes || communityNotes.notes.size > 0 || communityNotes.incomplete) && <div className="settings-section">
+            {!!communityNotes?.notes.size && <label className="community-notes-option">
+              <input type="checkbox" checked={includeNotes} disabled={busy} onChange={event => { setIncludeNotes(event.target.checked); setNotice(''); }}/>
+              Include Community Notes
+            </label>}
+            <div role="status">
+              {!communityNotes && <p className="control-note">Checking for Community Notes…</p>}
+              {communityNotes?.incomplete && <p className="control-note">{communityNotes.notes.size ? 'Some Community Notes could not be checked.' : 'Could not check for Community Notes.'}</p>}
+            </div>
+          </div>}
           <div className="settings-section"><div className="control-label">BACKGROUND<span>{settings.background === 'none' ? 'None' : settings.background[0].toUpperCase() + settings.background.slice(1)}</span></div><div className="background-grid" role="group" aria-label="Background">{(Object.keys(BACKGROUNDS) as Background[]).map(background => <button key={background} aria-label={`Background ${background}`} title={background[0].toUpperCase() + background.slice(1)} aria-pressed={settings.background === background} disabled={busy} onClick={() => update('background', background)} className={`background-swatch ${background === 'none' ? 'no-background' : ''}${background === settings.background ? ' selected' : ''}`} style={{ background: BACKGROUNDS[background] }}>{background === 'none' ? <span/> : settings.background === background ? <Check size={14} strokeWidth={3}/> : null}</button>)}</div></div>
           <div className="settings-section padding-aspect"><div><div className="control-label">PADDING</div><Options label="Padding" value={settings.padding} values={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} onChange={value => update('padding', value)} disabled={busy || settings.background === 'none'}/></div><div><div className="control-label">ASPECT RATIO</div><Options label="Aspect ratio" className="aspect-options" value={settings.aspect} values={[{ value: 'auto', label: 'Auto' }, { value: '1:1', label: '1:1' }, { value: '4:5', label: '4:5' }, { value: '16:9', label: '16:9' }, { value: '9:16', label: '9:16' }]} onChange={value => update('aspect', value)} disabled={busy || settings.background === 'none'}/></div>{settings.background === 'none' && <p className="control-note"><Crop size={12}/>Add a background to set padding and ratio.</p>}</div>
           <div className="settings-section output-settings">{videoMode ? <><div className="control-label">VIDEO QUALITY</div><Options label="Video quality" value={settings.videoQuality} values={[{ value: 720, label: '720p · Fast' }, { value: 1080, label: '1080p' }]} onChange={value => update('videoQuality', value)} disabled={busy}/><div className="output-caption"><span className="file-chip">MP4</span>Full video · Original audio</div><p className="control-note">Up to {VIDEO_DURATION_LIMIT} · {LIMITS.sourceBytes / 1024 / 1024} MiB input · {LIMITS.outputBytes / 1024 / 1024} MiB output. Start with 720p for longer videos.</p></> : <><div className="control-label">FORMAT</div><Options label="Image format" value={settings.format} values={[{ value: 'png', label: 'PNG' }, { value: 'jpg', label: 'JPG' }]} onChange={value => update('format', value)} disabled={busy}/><div className="control-label resolution-label">RESOLUTION</div><Options label="Image resolution" value={settings.scale} values={[{ value: 2, label: '2×' }, { value: 3, label: '3×' }, { value: 4, label: '4×' }]} onChange={value => update('scale', value)} disabled={busy}/></>}</div>
@@ -220,7 +246,7 @@ export default function App() {
         </aside>
         <div className="preview-panel"><div className="preview-toolbar"><div><span className="preview-dot"/>Live preview{demo && <span className="sample-label">SAMPLE POST</span>}</div><span className="preview-size"><Maximize size={13}/>{dimensions.length < 35 ? dimensions : 'Large layout'}</span></div>
           {mediaList.length > 1 && <div className="media-selector"><span>Media</span>{mediaList.every(item => item.media.type === 'photo') && <button aria-pressed={!selection} disabled={busy} onClick={() => { setSelection(undefined); setMode('image'); }}>All images</button>}{mediaList.map((item, i) => <button key={`${item.postId}-${item.media.id}`} disabled={busy} aria-pressed={selection?.mediaId === item.media.id && selection?.postId === item.postId} onClick={() => { setSelection({ postId: item.postId, mediaId: item.media.id }); setMode(item.media.type === 'photo' ? 'image' : 'video'); }}>{item.media.type === 'photo' ? <ImageIcon size={12}/> : <Film size={12}/>} {i + 1}</button>)}<small>One attachment. Full frame.</small></div>}
-          <Preview post={post} settings={settings} selection={selection} demo={demo} videoUrl={readyVideo?.url} centerOnLoad={centerPreview}/>
+          <Preview post={post} settings={settings} selection={selection} demo={demo} videoUrl={readyVideo?.url} centerOnLoad={centerPreview} notes={visibleNotes}/>
           <div className="preview-bottom"><span><Check size={14}/>No watermark. Just the post.</span><span>{videoMode ? <><Clapperboard size={14}/>{videoFrameLimited ? 'Scaled to fit video export' : 'Framed video'}</> : <><ImageIcon size={14}/>High-resolution image</>}</span></div>
         </div>
       </section>
@@ -229,6 +255,6 @@ export default function App() {
       <div className="features-row"><div><span className="feature-number">01</span><b>Paste a post</b><span>Bring the link. We’ll bring the context.</span></div><div><span className="feature-number">02</span><b>Find your frame</b><span>Your theme, your background, your style.</span></div><div><span className="feature-number">03</span><b>Keep it moving</b><span>Download an image or a framed video.</span></div></div>
     </main><footer className="site-footer"><div className="footer-brand"><BrandMark/>XFrame Downloader<span>Keep the whole post.</span></div><span className="footer-credit">Developed with OpenAI Codex</span><a href="https://docs.fxembed.com/api/introduction/" target="_blank" rel="noreferrer">Post data by FxTwitter<ArrowRight size={12}/></a></footer>
     <p className="dedication">For Marcy, with love</p>
-    <div className="export-offscreen" aria-hidden="true"><PostFrameView ref={exportRef} post={post} settings={settings} selection={selection} blankVideo={videoMode}/></div>
+    <div className="export-offscreen" inert aria-hidden="true"><PostFrameView ref={exportRef} post={post} settings={settings} selection={selection} blankVideo={videoMode} notes={visibleNotes}/></div>
   </div>;
 }
