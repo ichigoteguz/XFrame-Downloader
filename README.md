@@ -1,6 +1,6 @@
 # XFrame Downloader
 
-**Stable release: [v1.2.1](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.2.1).**
+**Stable release: [v1.3.0](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.3.0).**
 
 Keep the whole post. Export public X/Twitter posts as images, or download a video playing inside its original post frame.
 
@@ -17,8 +17,10 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 ## Features
 
 - Text, photos, quoted posts, and framed MP4 video up to 10 minutes with audio.
+- Replies include the post they answer by default. Use **Reply context** above the live preview to choose how far back to go.
+- Select **Include Community Notes** to show available notes on the posts they describe, including earlier posts and quotes.
 - Public repost-specific URLs add a “reposted” attribution above the original author in previews and exports.
-- Select one video and give it the complete media area; other attachments are omitted from that export.
+- Select one video to play in the export. Other attachments in that post and its quote are omitted. Other posts in the conversation keep their still images.
 - System, Light (Precision Studio), and Dark (Night Signal) site themes, with distinct artwork and layouts, remembered on this device and independent of the exported card.
 - Light, Dim, and Dark cards; solid and gradient backgrounds; padding and aspect-ratio controls.
 - PNG and JPG images at 2×, 3×, or 4×; 720p Fast and 1080p video presets.
@@ -26,6 +28,12 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 - Animated GIF attachments supplied as MP4 use the video export path.
 
 Video preset names describe the moving media inside the card. The complete MP4 includes the surrounding text and frame, so its dimensions can be larger. Video is never cropped or enlarged beyond its source resolution. PNG can preserve transparency; JPEG and MP4 are opaque.
+
+## Reply context
+
+Load a reply and use **+** to include one more earlier post or **−** to remove the oldest one. At **Reply only**, the frame shows just the linked reply and its “Replying to” label. Each new reply starts one post back. The preview and download show the same posts, oldest first.
+
+XFrame follows the direct reply chain through FxTwitter. It stops at the start of the conversation and skips other branches. If an earlier post is unavailable, you can still export the posts already shown. For very tall images, try fewer posts or a lower resolution.
 
 ## Frame It bookmark
 
@@ -56,7 +64,7 @@ Framed video exports support up to 10 minutes, 256 MiB input, 512 MiB output, 30
 
 Encoded output is assembled from bounded chunks with support for normal MP4 metadata rewrites, avoiding one growing JavaScript buffer. The complete input and output still use browser-managed Blob storage, so these limits do not guarantee a particular amount of RAM or support for every device. Input download progress, cancellation, and retry are available. [The longer-video roadmap](docs/LONGER_VIDEOS.md) describes the next step toward practical limits based on disk space.
 
-Only public posts are supported. Deleted, protected, restricted, external-player, and live-broadcast content may be unavailable. FxTwitter is an unofficial external dependency and can change or become unavailable. No X credentials are requested. Full threads, batch exports, trimming, WebM, and GIF output are outside this version.
+Only public posts are supported. Deleted, protected, restricted, external-player, and live-broadcast content may be unavailable. FxTwitter is an unofficial external dependency and can change or become unavailable. No X credentials are requested. Exporting all branches of a conversation, batch exports, trimming, WebM, and GIF output are outside this version.
 
 Paste the URL containing the repost’s own status ID to preserve attribution. X may replace that URL with the original post’s link after opening it. The original link, including one copied after that redirect, opens the post without attribution. If FxTwitter resolves the requested ID to another post but omits usable repost metadata, XFrame Downloader shows a warning and lets you export the returned post.
 

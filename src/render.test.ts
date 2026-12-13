@@ -73,6 +73,28 @@ describe('repost attribution', () => {
     expect(repost.replace(row!, '')).toBe(original);
   });
 });
+describe('reply frames', () => {
+  const root = { ...DEMO_POST, id: 'root', text: 'First post' };
+  const middle = { ...DEMO_POST, id: 'middle', text: 'Second post', replyingTo: 'first', media: [] };
+  const reply = { ...DEMO_POST, text: 'Last post', replyingTo: 'second', media: [] };
+  it.each([[], [middle], [root, middle]].map(parents => ({ parents })))('renders depth $parents.length in order with only the missing parent labeled', ({ parents }) => {
+    const html = renderToStaticMarkup(createElement(PostFrameView, { post: { ...reply, parents }, settings: DEFAULT_SETTINGS }));
+    expect(html.match(/(?:First|Second|Last) post/g)).toEqual([...parents, reply].map(post => post.text));
+    expect(html.match(/post-connector/g) ?? []).toHaveLength(parents.length);
+    expect(html.includes('Replying to')).toBe(parents.length < 2);
+    expect(html.includes('Post image 1')).toBe(parents.includes(root));
+  });
+  it('keeps a single video slot when a parent also appears as a quote', () => {
+    const parent = { ...middle, media: [{ ...root.media[0], type: 'video' as const }] };
+    const post = { ...reply, quote: parent, parents: [root, parent] };
+    const selection = firstMotion(post);
+    expect(selection?.postId).toBe(middle.id);
+    expect(allMedia(post)).toHaveLength(2);
+    const html = renderToStaticMarkup(createElement(PostFrameView, { post, settings: DEFAULT_SETTINGS, selection, blankVideo: true }));
+    expect(html.match(/data-video-aperture="true"/g)).toHaveLength(1);
+    expect(html).toContain('Post image 1');
+  });
+});
 describe('attachment selection', () => {
   const quote = { ...DEMO_POST, id: 'quote', media: [{ ...DEMO_POST.media[0], id: 'quoted-video', type: 'video' as const }] };
   const post = { ...DEMO_POST, quote };

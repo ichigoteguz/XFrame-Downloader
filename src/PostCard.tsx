@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BadgeCheck, Play, Repeat2 } from 'lucide-react';
-import type { Background, CommunityNote, CommunityNotesLookup, ExportSettings, MediaSelection, Post, PostMedia } from './types';
+import type { Background, CommunityNote, CommunityNotesLookup, ExportSettings, FramedPost, MediaSelection, Post, PostMedia } from './types';
 
 export const BACKGROUNDS: Record<Background, string> = {
   none: 'transparent', white: '#ffffff', gray: '#e7e9ed', black: '#080a0b', blue: '#239de8',
@@ -11,13 +11,18 @@ export const BACKGROUNDS: Record<Background, string> = {
   peach: 'linear-gradient(135deg,#f6daa5 0%,#f7b2ae 55%,#e6b7db 100%)',
   night: 'linear-gradient(135deg,#343762 0%,#252344 45%,#111629 100%)',
 };
-export function allMedia(post: Post): { postId: string; media: PostMedia }[] {
-  return [...post.media.map(media => ({ postId: post.id, media })), ...(post.quote ? allMedia(post.quote) : [])];
+function conversation(post: FramedPost) {
+  return [...(post.parents ?? []), post];
 }
-export function getSelectedMedia(post: Post, selection?: MediaSelection): PostMedia | undefined {
+export function allMedia(post: FramedPost): { postId: string; media: PostMedia }[] {
+  const cards = conversation(post).flatMap(item => item.quote ? [item, item.quote] : [item]);
+  const unique = new Map(cards.map(item => [item.id, item]));
+  return [...unique.values()].flatMap(item => item.media.map(media => ({ postId: item.id, media })));
+}
+export function getSelectedMedia(post: FramedPost, selection?: MediaSelection): PostMedia | undefined {
   return selection ? allMedia(post).find(item => item.postId === selection.postId && item.media.id === selection.mediaId)?.media : undefined;
 }
-export function firstMotion(post: Post): MediaSelection | undefined {
+export function firstMotion(post: FramedPost): MediaSelection | undefined {
   const item = allMedia(post).find(item => item.media.type !== 'photo');
   return item ? { postId: item.postId, mediaId: item.media.id } : undefined;
 }
@@ -66,19 +71,20 @@ function dateLabel(value: string) {
   if (!Number.isFinite(date.getTime())) return '';
   return `${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(date)} · ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)}`;
 }
-interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; depth?: number }
-function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = false, depth = 0 }: CardProps) {
+interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; depth?: number; earlier?: boolean; connected?: boolean }
+function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = false, depth = 0, earlier, connected }: CardProps) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => setPlaying(false), [post.id, post.repost?.id, selection?.postId, selection?.mediaId, videoUrl]);
   const items = selection ? (post.id === selection.postId ? post.media.filter(item => item.id === selection.mediaId) : []) : post.media;
   const note = notes?.get(post.id);
-  return <article className={`post-card${quote ? ' quoted-card' : ''}`}>
+  return <article className={`post-card${quote ? ' quoted-card' : earlier ? ' earlier-post' : ''}`}>
+    {earlier && <div className="post-connector" aria-hidden="true"/>}
     {!quote && post.repost && <div className="post-repost">
       <Repeat2 size={17} aria-hidden="true"/>
       <span><bdi>{post.repost.user.name}</bdi> reposted</span>
     </div>}
-    <header className="post-author"><img className="post-avatar" src={post.author.avatar} alt=""/><div className="post-author-label"><div className="post-name">{post.author.name}{post.author.verified && <BadgeCheck className="verified-badge" size={19} aria-label="Verified"/>}</div><div className="post-handle">@{post.author.handle.replace(/^@/, '')}</div></div>{!quote && <XMark/>}</header>
-    {post.replyingTo && <p className="post-reply">Replying to <span className="post-link">@{post.replyingTo.replace(/^@/, '')}</span></p>}
+    <header className="post-author"><img className="post-avatar" src={post.author.avatar} alt=""/><div className="post-author-label"><div className="post-name">{post.author.name}{post.author.verified && <BadgeCheck className="verified-badge" size={19} aria-label="Verified"/>}</div><div className="post-handle">@{post.author.handle.replace(/^@/, '')}</div></div>{!quote && !connected && <XMark/>}</header>
+    {!connected && post.replyingTo && <p className="post-reply">Replying to <span className="post-link">@{post.replyingTo.replace(/^@/, '')}</span></p>}
     {post.translation ? <>
       <div className="post-translation-label">{translationLabel(post.translation.sourceLanguage)}</div>
       <div className="post-text" lang={post.translation.language} dir="auto">{post.translation.text}</div>
@@ -104,7 +110,7 @@ function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = fa
     {!quote && <footer className="post-date">{dateLabel(post.createdAt)}</footer>}
   </article>;
 }
-export interface PostFrameViewProps { post: Post; settings: ExportSettings; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes'] }
+export interface PostFrameViewProps { post: FramedPost; settings: ExportSettings; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes'] }
 export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(function PostFrameView({ post, settings, selection, blankVideo, videoUrl, notes }, ref) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardHeight, setCardHeight] = useState(0);
@@ -125,5 +131,13 @@ export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(func
     width = Math.max(width, height * ratio);
     height = width / ratio;
   }
-  return <div ref={ref} className={`post-frame theme-${settings.theme}${settings.background !== 'none' ? ' with-background' : ''}`} data-frame-root style={{ width: Math.ceil(width), minHeight: Math.ceil(height), padding, background: BACKGROUNDS[settings.background] }}><div className="post-card-wrap" ref={cardRef}><Card post={post} selection={selection} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}/></div></div>;
+  const cards = conversation(post);
+  // A quoted post can also appear in the reply chain. Give only one card the video slot.
+  const owner = selection && (cards.find(item => item.id === selection.postId) ?? cards.find(item => item.quote?.id === selection.postId));
+  return <div ref={ref} className={`post-frame theme-${settings.theme}${settings.background !== 'none' ? ' with-background' : ''}`} data-frame-root style={{ width: Math.ceil(width), minHeight: Math.ceil(height), padding, background: BACKGROUNDS[settings.background] }}>
+    <div className={cards.length > 1 ? 'post-card-wrap post-thread' : 'post-card-wrap'} ref={cardRef}>
+      {cards.map((item, index) => <Card key={item.id} post={item} earlier={item !== post} connected={index > 0}
+        selection={owner === item ? selection : undefined} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}/>)}
+    </div>
+  </div>;
 });

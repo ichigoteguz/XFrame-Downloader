@@ -1,3 +1,19 @@
+# v1.3.0 — Reply context and Community Notes
+
+Published December 13, 2026.
+
+- Replies now show the post they answer, including its images. Use **−** and **+** above the preview to choose how many earlier posts to include. Choose **Reply only** to show just the linked reply.
+- The preview and downloaded frame show the conversation oldest first. If an earlier post is unavailable, you can still export the posts already shown.
+- Select **Include Community Notes** to show available notes alongside the posts they describe, including earlier posts and quotes.
+
+All 133 tests, TypeScript, and the production build passed. Browser checks covered a direct reply, a three-post conversation, reply-only mode, and PNG exports.
+
+[Open XFrame Downloader](https://ichigoteguz.github.io/XFrame-Downloader/).
+
+Developed with OpenAI Codex.
+
+---
+
 # v1.2.1 — Larger image and video exports
 
 Published December 5, 2026.

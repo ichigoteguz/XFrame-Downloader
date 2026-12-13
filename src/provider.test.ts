@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FALLBACK_AVATAR, loadCommunityNotes, loadMediaAsset, loadPost, normalizePost, parsePostUrl, safeMediaUrl } from './provider';
+import { FALLBACK_AVATAR, loadCommunityNotes, loadEarlierPost, loadMediaAsset, loadPost, normalizePost, parsePostUrl, safeMediaUrl } from './provider';
 
 const rawPost = (overrides: Record<string, unknown> = {}) => ({ id: '1903302115721629989', text: 'Hello world', author: { name: 'Example', screen_name: 'example', avatar_url: null, verification: { verified: true } }, created_timestamp: 1742617560, ...overrides });
 const photo = (id: string) => ({ id, type: 'photo', url: `https://pbs.twimg.com/media/${id}.jpg`, width: 1000, height: 800 });
@@ -104,6 +104,67 @@ describe('provider normalization', () => {
     expect(result.poll?.totalVotes).toBe(7); expect(result.poll?.options[0]).toEqual({ label: 'Yes', votes: 5 }); expect(result.author.avatar).toBe(FALLBACK_AVATAR);
   });
   it('rejects malformed primary posts and arbitrary provider media', () => { expect(() => normalizePost({ id: 123 })).toThrow(/unexpected response/); expect(() => normalizePost(rawPost({ media: { all: [{ ...photo('1'), url: 'https://evil.example/a.jpg' }] } }))).toThrow(/safely/); });
+});
+
+describe('reply context', () => {
+  const start = { parents: [], thread: new Map() };
+  const root = rawPost({ id: '1195816682624675840', media: { all: [photo('root')] }, community_note: { text: 'Root note' } });
+  const direct = rawPost({ id: '1196117244134096896', replying_to: { status: root.id, screen_name: 'Protokahn' } });
+  const middle = { ...direct, id: '1196113006704246789' };
+  const nested = rawPost({ id: '1196667598185861121', replying_to: { status: middle.id, screen_name: 'AVARY' } });
+
+  it('accepts a string status ID or a validated X link and keeps handle-only replies intact', () => {
+    expect(normalizePost(direct)).toMatchObject({ parentId: root.id, replyingTo: 'Protokahn' });
+    expect(normalizePost(rawPost({ replying_to: { url: `https://x.com/Protokahn/status/${root.id}` } })).parentId).toBe(root.id);
+    expect(normalizePost(rawPost({ replying_to: 'Protokahn' }))).toMatchObject({ replyingTo: 'Protokahn' });
+    expect(normalizePost(rawPost({ replying_to: { id: '123', status: '../1', url: 'https://example.com/a/status/1' } })).parentId).toBeUndefined();
+  });
+
+  it('follows the exact branch, reuses thread data and only fetches images at the requested depth', async () => {
+    const fetch = vi.fn(async (url: string) => url === photo('root').url
+      ? new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } })
+      : Response.json({ code: 200, status: nested, thread: [middle, root, direct, nested] }));
+    vi.stubGlobal('fetch', fetch);
+    const post = normalizePost(nested);
+    const one = await loadEarlierPost(post, start);
+    expect(one.parents.map(p => p.id)).toEqual([middle.id]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([`https://api.fxtwitter.com/2/thread/${nested.id}`]);
+    const two = await loadEarlierPost(post, one);
+    expect(two.parents.map(p => p.id)).toEqual([middle.id, root.id]);
+    expect(two.parents[1].media[0].url).toMatch(/^data:image\/png/);
+    expect(one.parents).toHaveLength(1);
+    const notes = await loadCommunityNotes({ ...post, parents: two.parents }, undefined, two.thread);
+    expect(notes.notes.get(root.id)?.text).toBe('Root note');
+    expect((await loadCommunityNotes({ ...post, parents: one.parents }, undefined, two.thread)).notes.size).toBe(0);
+    await expect(loadEarlierPost(post, two)).rejects.toThrow(/No earlier/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('retrieves a missing parent directly when the thread endpoint fails', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ code: 200, status: middle }));
+    vi.stubGlobal('fetch', fetch);
+    const result = await loadEarlierPost(normalizePost(nested), start);
+    expect(fetch.mock.calls[1][0]).toBe(`https://api.fxtwitter.com/2/status/${middle.id}`);
+    expect(result.parents[0].id).toBe(middle.id);
+  });
+
+  it.each([404, 200])('keeps existing context when the next parent is missing or resolves to the wrong ID (%i)', async code => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code, status: direct })));
+    const chain = { ...start, parents: [normalizePost(middle)] };
+    await expect(loadEarlierPost(normalizePost(nested), chain)).rejects.toThrow();
+    expect(chain.parents.map(post => post.id)).toEqual([middle.id]);
+  });
+
+  it('stops cycles and does not fall back to another request after cancellation', async () => {
+    const controller = new AbortController();
+    const fetch = vi.fn(async () => { controller.abort(); throw controller.signal.reason; });
+    vi.stubGlobal('fetch', fetch);
+    const post = normalizePost(nested);
+    await expect(loadEarlierPost(post, { ...start, parents: [{ ...normalizePost(middle), parentId: post.id }] })).rejects.toThrow(/No earlier/);
+    await expect(loadEarlierPost(post, start, controller.signal)).rejects.toHaveProperty('name', 'AbortError');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Community Notes', () => {

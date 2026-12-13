@@ -1,4 +1,4 @@
-import type { CommunityNote, CommunityNotesLookup, MediaFormat, Post, PostMedia, TextFacet } from './types';
+import type { CommunityNote, CommunityNotesLookup, FramedPost, MediaFormat, Post, PostMedia, TextFacet } from './types';
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
@@ -209,6 +209,14 @@ function normalizeMedia(value: unknown, postId: string, index: number): PostMedi
   return { id: string(media.id, `${postId}-${index}`), type, url, thumbnail, width: Math.max(1, number(media.width, 1280)), height: Math.max(1, number(media.height, 720)), duration: typeof media.duration === 'number' ? Math.max(0, media.duration) : undefined, formats };
 }
 
+function replyStatusId(reply: unknown): string | undefined {
+  const { status, url } = object(reply);
+  if (typeof status === 'string' && /^\d{1,25}$/.test(status)) return status;
+  if (typeof url === 'string') {
+    try { return parsePostUrl(url); } catch { /* Keep the handle alone. */ }
+  }
+}
+
 export function normalizePost(value: unknown, depth = 0): Post {
   const status = object(value);
   const author = object(status.author);
@@ -221,6 +229,7 @@ export function normalizePost(value: unknown, depth = 0): Post {
   const date = Number.isFinite(timestamp) ? new Date(timestamp * 1000) : new Date(string(status.created_at));
   const poll = object(status.poll);
   const reply = status.replying_to;
+  const parentId = replyStatusId(reply);
   const translation = object(status.translation);
   const translatedText = string(translation.text).trim();
   const communityNote = normalizeCommunityNote(status.community_note);
@@ -235,6 +244,7 @@ export function normalizePost(value: unknown, depth = 0): Post {
     } } : {}),
     media: list.slice(0, 16).flatMap((item, index) => { const itemMedia = normalizeMedia(item, id, index); return itemMedia ? [itemMedia] : []; }),
     ...(reply ? { replyingTo: typeof reply === 'string' ? reply : string(object(reply).screen_name, string(object(object(reply).author).screen_name)) } : {}),
+    ...(parentId ? { parentId } : {}),
     ...(communityNote ? { communityNote } : {}),
   };
   if (depth < 1 && Object.keys(quote).length) {
@@ -260,18 +270,59 @@ async function timedRequest<T>(url: string, signal: AbortSignal | undefined, rea
   finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
 }
 
-export async function loadCommunityNotes(post: Post, signal?: AbortSignal): Promise<CommunityNotesLookup> {
+async function fetchThread(id: string, signal?: AbortSignal) {
+  return timedRequest(`https://api.fxtwitter.com/2/thread/${id}`, signal, async response => {
+    if (!response.ok) throw providerError(response.status);
+    const payload = object(await response.json());
+    const status = object(payload.status);
+    if (payload.code !== 200 || status.id !== id) throw new Error('Thread lookup failed.');
+    const thread = new Map<string, Json>();
+    for (const item of array(payload.thread).map(object)) thread.set(string(item.id), item);
+    thread.set(id, status);
+    return thread;
+  });
+}
+
+export interface ReplyChain {
+  // Nearest first, so changing the depth never removes an intermediate reply.
+  parents: Post[];
+  thread: ReadonlyMap<string, Json>;
+}
+
+export async function loadEarlierPost(post: Post, chain: ReplyChain, signal?: AbortSignal): Promise<ReplyChain> {
   signal?.throwIfAborted();
-  const targets = post.quote && post.quote.id !== post.id ? [post, post.quote] : [post];
+  const child = chain.parents.at(-1) ?? post;
+  const id = child.parentId;
+  if (!id || id === post.id || chain.parents.some(parent => parent.id === id)) throw new Error('No earlier post found.');
+
+  // A thread can contain other branches. Only follow explicit parent IDs and
+  // download assets for the one additional post the user wants to display.
+  const thread = new Map(chain.thread);
+  if (!thread.has(id)) {
+    try {
+      const entries = await fetchThread(child.id, signal);
+      for (const [key, value] of entries) thread.set(key, value);
+    } catch { signal?.throwIfAborted(); }
+  }
+  let parent: Post | undefined;
+  if (thread.has(id)) {
+    try { parent = normalizePost(thread.get(id)); } catch { /* Try the individual status. */ }
+  }
+  if (parent) await embedAssets(parent, signal);
+  else parent = await loadPost(`https://x.com/i/status/${id}`, signal);
+  signal?.throwIfAborted();
+  if (parent.id !== id) throw new Error('The earlier post could not be verified.');
+  return { parents: [...chain.parents, parent], thread };
+}
+
+export async function loadCommunityNotes(post: FramedPost, signal?: AbortSignal, thread?: ReplyChain['thread']): Promise<CommunityNotesLookup> {
+  signal?.throwIfAborted();
+  const items = [post, ...(post.parents ?? [])].flatMap(item => item.quote ? [item, item.quote] : [item]);
+  const targets = [...new Map(items.map(item => [item.id, item])).values()];
   const results = await Promise.allSettled(targets.map(async item => {
     if (item.communityNote) return item.communityNote;
-    return timedRequest(`https://api.fxtwitter.com/2/thread/${item.id}`, signal, async response => {
-      if (!response.ok) throw providerError(response.status);
-      const payload = object(await response.json());
-      const status = object(payload.status);
-      if (payload.code !== 200 || status.id !== item.id) throw new Error('Community Note lookup failed.');
-      return normalizeCommunityNote(status.community_note);
-    });
+    const status = thread?.get(item.id) ?? (await fetchThread(item.id, signal)).get(item.id);
+    return normalizeCommunityNote(status?.community_note);
   }));
   signal?.throwIfAborted();
 

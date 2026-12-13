@@ -2,6 +2,13 @@
 
 Implementation and browser validation began November 9, 2026 (America/New_York).
 
+## Reply context — December 13, 2026
+
+- Verified that [AVARY’s reply](https://x.com/AVARY/status/1196117244134096896) includes [Protokahn’s post](https://x.com/Protokahn/status/1195816682624675840) and its photo by default. The downloaded 2× PNG measured 1,200 × 1,416 pixels.
+- Loaded [Undead_Turning’s reply](https://x.com/Undead_Turning/status/1196667598185861121) with Frame It. The immediate parent is [a different AVARY reply](https://x.com/AVARY/status/1196113006704246789). At two posts back, the downloaded 2× PNG measured 1,200 × 1,580 pixels and showed all three posts in order.
+- Verified that the control stops at the start of the thread, **Reply only** keeps the handle of the account being answered, and a standalone post has no reply controls.
+- All 133 tests passed, including checks for missing parents, mismatched IDs, cycles, cancellation, Community Notes, and a single video slot when a quoted post is also a parent.
+
 ## Ten-minute video milestone — November 20, 2026
 
 The checks below were performed locally before the v1.1.0 release. GitHub Actions tests, builds, and deploys the release commit to GitHub Pages.
