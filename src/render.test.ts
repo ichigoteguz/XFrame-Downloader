@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, LIMITS } from './types';
 import { getFrameDimensions } from './render';
 import { allMedia, firstMotion, getSelectedMedia, PostFrameView } from './PostCard';
 import { DEMO_POST } from './demo';
+import { buildFrame, initialQuotes } from './quotes';
 
 function element(width: number, height: number, slot?: { x: number; y: number; width: number; height: number }) {
   return {
@@ -98,6 +99,31 @@ describe('reply frames', () => {
 describe('attachment selection', () => {
   const quote = { ...DEMO_POST, id: 'quote', media: [{ ...DEMO_POST.media[0], id: 'quoted-video', type: 'video' as const }] };
   const post = { ...DEMO_POST, quote };
+  it('keeps photos, notes and one moving video beyond the third quote', () => {
+    const deep = { ...quote, media: [...quote.media, ...DEMO_POST.media] };
+    const nested = { ...DEMO_POST, quote: { ...DEMO_POST, id: 'one', quote: {
+      ...DEMO_POST, id: 'two', quote: { ...DEMO_POST, id: 'three', quote: deep },
+    } } };
+    const selection = firstMotion(nested);
+    expect(selection?.postId).toBe(deep.id);
+    expect(allMedia(nested)).toHaveLength(6);
+    const notes = new Map([[deep.id, { text: 'Deep note', links: [] }]]);
+    const html = renderToStaticMarkup(createElement(PostFrameView, { post: nested, settings: DEFAULT_SETTINGS, selection, notes, blankVideo: true }));
+    expect(html.match(/quoted-card/g)).toHaveLength(4);
+    expect(html.match(/Post image 1/g)).toHaveLength(5);
+    expect(html.match(/data-video-aperture="true"/g)).toHaveLength(1);
+    expect(html).toContain('Deep note');
+  });
+  it('changes quote depth independently on a reply and its parent', () => {
+    const parent = { ...post, id: 'parent' };
+    const hidden = { ...initialQuotes(post), depth: 0 };
+    const contexts = new Map([[post.id, hidden]]);
+    const frame = buildFrame(post, [parent], 1, contexts);
+    expect(frame.quote).toBeUndefined();
+    expect(frame.parents?.[0].quote).toBe(quote);
+    expect(firstMotion(frame)?.postId).toBe(quote.id);
+    expect(firstMotion(buildFrame(post, [parent], 0, contexts))).toBeUndefined();
+  });
   it('finds motion attachments in a quoted post without losing their owner', () => {
     expect(firstMotion(post)).toEqual({ postId: 'quote', mediaId: 'quoted-video' });
     expect(allMedia(post)).toHaveLength(2);

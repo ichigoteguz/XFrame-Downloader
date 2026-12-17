@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BadgeCheck, Play, Repeat2 } from 'lucide-react';
+import { quoteChain } from './quotes';
 import type { Background, CommunityNote, CommunityNotesLookup, ExportSettings, FramedPost, MediaSelection, Post, PostMedia } from './types';
 
 export const BACKGROUNDS: Record<Background, string> = {
@@ -15,7 +16,7 @@ function conversation(post: FramedPost) {
   return [...(post.parents ?? []), post];
 }
 export function allMedia(post: FramedPost): { postId: string; media: PostMedia }[] {
-  const cards = conversation(post).flatMap(item => item.quote ? [item, item.quote] : [item]);
+  const cards = conversation(post).flatMap(quoteChain);
   const unique = new Map(cards.map(item => [item.id, item]));
   return [...unique.values()].flatMap(item => item.media.map(media => ({ postId: item.id, media })));
 }
@@ -71,11 +72,13 @@ function dateLabel(value: string) {
   if (!Number.isFinite(date.getTime())) return '';
   return `${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(date)} · ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)}`;
 }
-interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; depth?: number; earlier?: boolean; connected?: boolean }
-function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = false, depth = 0, earlier, connected }: CardProps) {
+interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; children?: React.ReactNode; earlier?: boolean; connected?: boolean }
+function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = false, children, earlier, connected }: CardProps) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => setPlaying(false), [post.id, post.repost?.id, selection?.postId, selection?.mediaId, videoUrl]);
-  const items = selection ? (post.id === selection.postId ? post.media.filter(item => item.id === selection.mediaId) : []) : post.media;
+  const selectedItem = selection && post.media.find(item => item.id === selection.mediaId);
+  const groups = selectedItem ? [[selectedItem]] : [post.media];
+  if (selectedItem && selectedItem.type !== 'photo') groups.push(post.media.filter(item => item !== selectedItem));
   const note = notes?.get(post.id);
   return <article className={`post-card${quote ? ' quoted-card' : earlier ? ' earlier-post' : ''}`}>
     {earlier && <div className="post-connector" aria-hidden="true"/>}
@@ -93,7 +96,7 @@ function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = fa
         <PostText post={post}/>
       </div>}
     </> : post.text && <PostText post={post}/>}
-    {items.length > 0 && <div className={`post-media-grid media-count-${Math.min(items.length, 4)}`}>{items.map((media, index) => {
+    {groups.map((items, group) => items.length > 0 && <div key={group} className={`post-media-grid media-count-${Math.min(items.length, 4)}`}>{items.map((media, index) => {
       const isMotion = media.type !== 'photo';
       const selected = selection?.mediaId === media.id && selection.postId === post.id;
       const showBlank = selected && isMotion && blankVideo;
@@ -102,9 +105,9 @@ function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = fa
         {!showBlank && selected && isMotion && !playing && <button className="media-play" aria-label="Play video preview" onClick={() => videoUrl && setPlaying(true)} disabled={!videoUrl}><Play fill="currentColor" size={24}/></button>}
         {!showBlank && isMotion && !playing && <span className="media-duration">{media.duration ? `${Math.floor(media.duration / 60)}:${String(Math.floor(media.duration % 60)).padStart(2, '0')}` : 'VIDEO'}</span>}
       </div>;
-    })}</div>}
+    })}</div>)}
     {post.poll && <div className="post-poll">{post.poll.options.map((option, i) => <div className="poll-option" key={i}><span style={{ width: `${post.poll!.totalVotes ? option.votes / post.poll!.totalVotes * 100 : 0}%` }}/><b>{option.label}</b><small>{post.poll!.totalVotes ? Math.round(option.votes / post.poll!.totalVotes * 100) : 0}%</small></div>)}<small>{post.poll.totalVotes.toLocaleString()} votes · Snapshot</small></div>}
-    {post.quote && depth < 3 && <Card post={post.quote} selection={selection} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes} quote depth={depth + 1}/>}
+    {children}
     {post.quoteUnavailable && <div className="quote-unavailable">This quoted post is unavailable.</div>}
     {note && <CommunityNoteView note={note}/>}
     {!quote && <footer className="post-date">{dateLabel(post.createdAt)}</footer>}
@@ -133,11 +136,25 @@ export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(func
   }
   const cards = conversation(post);
   // A quoted post can also appear in the reply chain. Give only one card the video slot.
-  const owner = selection && (cards.find(item => item.id === selection.postId) ?? cards.find(item => item.quote?.id === selection.postId));
+  const branches = cards.map(quoteChain);
+  const direct = cards.findIndex(item => item.id === selection?.postId);
+  const owner = direct >= 0 ? direct : branches.findIndex(branch => branch.some(item => item.id === selection?.postId));
+  const content = branches.map((branch, index) => {
+    const renderCard = (item: Post, children?: React.ReactNode) => {
+      const selected = owner === index && item.id === selection?.postId;
+      const quote = item !== branch[0];
+      return <Card key={item.id} post={item} quote={quote} earlier={!quote && item !== post}
+        connected={!quote && index > 0} selection={selected ? selection : undefined}
+        blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}>{children}</Card>;
+    };
+    // After two indents, stack the remaining quotes at the same width so
+    // long chains still have room for text and full-width media.
+    const deeper = branch.slice(3).map(item => renderCard(item));
+    return branch.slice(0, 3).reduceRight<React.ReactNode>((children, item) => renderCard(item, children), deeper);
+  });
   return <div ref={ref} className={`post-frame theme-${settings.theme}${settings.background !== 'none' ? ' with-background' : ''}`} data-frame-root style={{ width: Math.ceil(width), minHeight: Math.ceil(height), padding, background: BACKGROUNDS[settings.background] }}>
     <div className={cards.length > 1 ? 'post-card-wrap post-thread' : 'post-card-wrap'} ref={cardRef}>
-      {cards.map((item, index) => <Card key={item.id} post={item} earlier={item !== post} connected={index > 0}
-        selection={owner === item ? selection : undefined} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}/>)}
+      {content}
     </div>
   </div>;
 });

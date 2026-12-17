@@ -1,4 +1,5 @@
 import type { CommunityNote, CommunityNotesLookup, FramedPost, MediaFormat, Post, PostMedia, TextFacet } from './types';
+import { quoteChain, type QuoteContext } from './quotes';
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json => value && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
@@ -217,7 +218,7 @@ function replyStatusId(reply: unknown): string | undefined {
   }
 }
 
-export function normalizePost(value: unknown, depth = 0): Post {
+export function normalizePost(value: unknown, includeQuote = true): Post {
   const status = object(value);
   const author = object(status.author);
   const id = string(status.id);
@@ -247,9 +248,9 @@ export function normalizePost(value: unknown, depth = 0): Post {
     ...(parentId ? { parentId } : {}),
     ...(communityNote ? { communityNote } : {}),
   };
-  if (depth < 1 && Object.keys(quote).length) {
-    if (quote.type === 'tombstone' || !quote.author || !quote.id) result.quoteUnavailable = true;
-    else { try { result.quote = normalizePost(quote, depth + 1); } catch { result.quoteUnavailable = true; } }
+  if (includeQuote && Object.keys(quote).length) {
+    if (quote.type === 'tombstone' || !quote.author || !quote.id || quote.id === id) result.quoteUnavailable = true;
+    else { try { result.quote = normalizePost(quote, false); } catch { result.quoteUnavailable = true; } }
   }
   if (array(poll.choices).length) result.poll = { options: array(poll.choices).map(choice => ({ label: string(object(choice).label), votes: Math.max(0, number(object(choice).count)) })), totalVotes: Math.max(0, number(poll.total_votes)), endsAt: string(poll.ends_at) || undefined };
   return result;
@@ -315,13 +316,21 @@ export async function loadEarlierPost(post: Post, chain: ReplyChain, signal?: Ab
   return { parents: [...chain.parents, parent], thread };
 }
 
-export async function loadCommunityNotes(post: FramedPost, signal?: AbortSignal, thread?: ReplyChain['thread']): Promise<CommunityNotesLookup> {
+// Only full status responses describe the next quote. Embedded quotes usually
+// omit that field even when the quoted author is quoting another post.
+export type StatusCache = Map<string, Json>;
+
+export async function loadCommunityNotes(post: FramedPost, signal?: AbortSignal, thread?: ReplyChain['thread'], statuses?: StatusCache): Promise<CommunityNotesLookup> {
   signal?.throwIfAborted();
-  const items = [post, ...(post.parents ?? [])].flatMap(item => item.quote ? [item, item.quote] : [item]);
+  const items = [post, ...(post.parents ?? [])].flatMap(quoteChain);
   const targets = [...new Map(items.map(item => [item.id, item])).values()];
   const results = await Promise.allSettled(targets.map(async item => {
     if (item.communityNote) return item.communityNote;
-    const status = thread?.get(item.id) ?? (await fetchThread(item.id, signal)).get(item.id);
+    let status = thread?.get(item.id) ?? statuses?.get(item.id);
+    if (!status) {
+      status = (await fetchThread(item.id, signal)).get(item.id);
+      if (status) statuses?.set(item.id, status);
+    }
     return normalizeCommunityNote(status?.community_note);
   }));
   signal?.throwIfAborted();
@@ -395,18 +404,50 @@ async function embedAssets(post: Post, signal?: AbortSignal): Promise<void> {
   await embed(post);
 }
 
+async function fetchStatus(id: string, signal?: AbortSignal, language?: string): Promise<Json> {
+  const endpoint = new URL(`https://api.fxtwitter.com/2/status/${id}`);
+  if (language) endpoint.searchParams.set('lang', language);
+  const payload = await timedRequest(endpoint.href, signal, async response => {
+    if (!response.ok) throw providerError(response.status);
+    try { return object(await response.json()); } catch { throw new Error('The post service returned an unexpected response. Please try again later.'); }
+  });
+  if (payload.code !== 200) throw providerError(number(payload.code, 500));
+  return object(payload.status);
+}
+
+function endOfChain(posts: Post[], status: Json): QuoteContext['end'] {
+  const quote = object(status.quote);
+  if (!Object.keys(quote).length) return 'complete';
+  if (quote.type === 'tombstone' || !quote.author || !quote.id || posts.some(post => post.id === quote.id)) return 'unavailable';
+}
+
+export function quoteEnd(context: QuoteContext, statuses?: StatusCache): QuoteContext['end'] {
+  if (context.depth < context.posts.length - 1) return;
+  const status = statuses?.get(context.posts[context.depth].id);
+  return context.end ?? (status && endOfChain(context.posts, status));
+}
+
+export async function loadNextQuote(context: QuoteContext, statuses?: StatusCache, signal?: AbortSignal): Promise<QuoteContext> {
+  signal?.throwIfAborted();
+  const { posts, depth } = context;
+  if (depth < posts.length - 1) return { ...context, depth: depth + 1 };
+  if (context.end) return context;
+  const { id } = posts[depth];
+  const status = statuses?.get(id) ?? await fetchStatus(id, signal);
+  if (status.id !== id) throw new Error('The quoted post could not be verified.');
+  const end = endOfChain(posts, status);
+  if (end) return { ...context, end };
+  const next = normalizePost(status.quote, false);
+  await embedAssets(next, signal);
+  signal?.throwIfAborted();
+  return { posts: [...posts, next], depth: depth + 1 };
+}
+
 export async function loadPost(input: string, signal?: AbortSignal): Promise<Post> {
   const submittedUrl = input.trim();
   const { id: submittedId, language } = parsePostLink(submittedUrl);
-  const endpoint = new URL(`https://api.fxtwitter.com/2/status/${submittedId}`);
-  if (language) endpoint.searchParams.set('lang', language);
   try {
-    const payload = await timedRequest(endpoint.href, signal, async response => {
-      if (!response.ok) throw providerError(response.status);
-      try { return object(await response.json()); } catch { throw new Error('The post service returned an unexpected response. Please try again later.'); }
-    });
-    if (payload.code !== 200) throw providerError(number(payload.code, 500));
-    const status = object(payload.status);
+    const status = await fetchStatus(submittedId, signal, language);
     const post = normalizePost(status);
     if (post.id !== submittedId) {
       // FxTwitter returns the original status and adds the reposter to that response.

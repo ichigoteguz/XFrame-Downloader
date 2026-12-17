@@ -8,7 +8,8 @@ import type { SiteTheme } from './siteTheme';
 import { DEFAULT_SETTINGS, LIMITS } from './types';
 import type { Background, CommunityNotesLookup, ExportSettings, FramedPost, MediaSelection, Post } from './types';
 import { DEMO_POST } from './demo';
-import { loadCommunityNotes, loadEarlierPost, loadPost, type ReplyChain } from './provider';
+import { loadCommunityNotes, loadEarlierPost, loadNextQuote, loadPost, quoteEnd, type ReplyChain, type StatusCache } from './provider';
+import { buildFrame, initialQuotes, type QuoteContext } from './quotes';
 import { allMedia, BACKGROUNDS, firstMotion, getSelectedMedia, PostFrameView } from './PostCard';
 import { captureFrame, getFrameDimensions } from './render';
 import { exportVideo, fetchVideo, inspectVideo } from './video';
@@ -60,12 +61,15 @@ export default function App() {
   const [replyDepth, setReplyDepth] = useState(0);
   const [replyFailed, setReplyFailed] = useState(false);
   const loadingParent = replyDepth > chain.parents.length;
-  const post = useMemo<FramedPost>(() => ({
-    ...sourcePost, parents: chain.parents.slice(0, replyDepth).reverse(),
-  }), [sourcePost, chain, replyDepth]);
+  const [quotes, setQuotes] = useState(new Map<string, QuoteContext>());
+  const [quoteFailed, setQuoteFailed] = useState('');
+  const [loadingQuote, setLoadingQuote] = useState('');
+  const post = useMemo(() => buildFrame(sourcePost, chain.parents, replyDepth, quotes), [sourcePost, chain, replyDepth, quotes]);
+  const quoteRoots = [sourcePost, ...chain.parents.slice(0, replyDepth)]
+    .map((root, distance) => ({ root, distance })).filter(({ root }) => root.quote);
   const oldest = post.parents?.[0] ?? post;
   const [demo, setDemo] = useState(true);
-  const [noteLookup, setNoteLookup] = useState<{ post: Post; result: CommunityNotesLookup }>();
+  const [noteLookup, setNoteLookup] = useState<{ post: Post; result: CommunityNotesLookup; statuses: StatusCache }>();
   const [includeNotes, setIncludeNotes] = useState(false);
   const [frameItPost] = useState(() => readFrameItPost(window.location.hash));
   const [url, setUrl] = useState(frameItPost);
@@ -86,7 +90,7 @@ export default function App() {
   const exportRef = useRef<HTMLDivElement>(null);
   const taskRef = useRef<AbortController | null>(null);
   const videoTaskRef = useRef<AbortController | null>(null);
-  const busy = phase !== 'idle';
+  const busy = phase !== 'idle' || !!loadingQuote;
   const communityNotes = noteLookup?.post === post ? noteLookup.result : undefined;
   const visibleNotes = includeNotes ? communityNotes?.notes : undefined;
   const mediaList = allMedia(post);
@@ -109,6 +113,8 @@ export default function App() {
       if (controller.signal.aborted) return;
       const motion = firstMotion(result);
       setSourcePost(result);
+      setQuotes(new Map());
+      setQuoteFailed('');
       setChain({ parents: [], thread: new Map() });
       setReplyDepth(result.parentId ? 1 : 0);
       setReplyFailed(false);
@@ -143,15 +149,16 @@ export default function App() {
     return () => controller.abort();
   }, [sourcePost, chain, loadingParent]);
   useEffect(() => {
-    if (demo || loadingParent) return;
+    if (demo || loadingParent || noteLookup?.post === post) return;
     const controller = new AbortController();
-    void loadCommunityNotes(post, controller.signal, chain.thread).then(result => {
-      if (!controller.signal.aborted) setNoteLookup({ post, result });
+    const statuses = new Map(noteLookup?.statuses);
+    void loadCommunityNotes(post, controller.signal, chain.thread, statuses).then(result => {
+      if (!controller.signal.aborted) setNoteLookup({ post, result, statuses });
     }, () => {
-      if (!controller.signal.aborted) setNoteLookup({ post, result: { notes: new Map(), incomplete: true } });
+      if (!controller.signal.aborted) setNoteLookup({ post, result: { notes: new Map(), incomplete: true }, statuses });
     });
     return () => controller.abort();
-  }, [post, demo, loadingParent, chain.thread]);
+  }, [post, demo, loadingParent, chain.thread, noteLookup]);
   useEffect(() => {
     if (!frameItPost) return;
     // Let Strict Mode clean up its first mount before starting the request.
@@ -199,17 +206,45 @@ export default function App() {
     return () => observer.disconnect();
   }, [post, settings, selection, videoMode, readyVideo, videoCheck, demo, browserSupportsVideo, visibleNotes]);
   function update<K extends keyof ExportSettings>(key: K, value: ExportSettings[K]) { setSettings(current => ({ ...current, [key]: value })); setNotice(''); }
-  function changeDepth(depth: number) {
+  function updateContext(next: FramedPost) {
     setCenterPreview(false);
-    const next = { ...sourcePost, parents: chain.parents.slice(0, depth) };
+    setNotice('');
+    const motion = firstMotion(next);
     if (selection && !getSelectedMedia(next, selection)) {
       setSelection(undefined);
       setMode('image');
       setError('');
+    } else if (!selection && motion && !firstMotion(post)) {
+      setSelection(motion);
+      setMode('video');
     }
+  }
+  function changeDepth(depth: number) {
+    updateContext(buildFrame(sourcePost, chain.parents, depth, quotes));
     setReplyDepth(depth);
     setReplyFailed(false);
-    setNotice('');
+  }
+  async function changeQuote(root: Post, context: QuoteContext, delta: -1 | 1) {
+    if (taskRef.current || loadingParent) return;
+    const controller = new AbortController();
+    taskRef.current = controller;
+    setQuoteFailed('');
+    if (delta > 0) setLoadingQuote(root.id);
+    try {
+      const next = delta < 0 ? { ...context, depth: context.depth - 1 }
+        : await loadNextQuote(context, noteLookup?.statuses, controller.signal);
+      if (controller.signal.aborted) return;
+      const updated = new Map(quotes).set(root.id, next);
+      updateContext(buildFrame(sourcePost, chain.parents, replyDepth, updated));
+      setQuotes(updated);
+    } catch {
+      if (!controller.signal.aborted) setQuoteFailed(root.id);
+    } finally {
+      if (taskRef.current === controller) {
+        taskRef.current = null;
+        setLoadingQuote('');
+      }
+    }
   }
   function submitPost(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -257,7 +292,7 @@ export default function App() {
           <CircleHelp size={17} aria-hidden="true"/><span>FxTwitter returned a different post ID and could not confirm repost attribution. You can still export the returned post.</span>
         </div>}
       </div>
-      {help && <div className="help-panel"><button aria-label="Close help" onClick={() => setHelp(false)}><X size={17}/></button><b>One link. A little context. Ready to share.</b><p>Copy the link to a public X post, paste it above, and choose your look. Pick a single video to give it the full media area, then download an MP4 with the post around it. Photos and text-only posts download as images.</p><p>Replies include one earlier post by default. Use − and + above the preview to choose how far back to go. Choose Reply only to hide the earlier posts.</p><p>Posts load through FxTwitter. Your downloads are created on your device. Video export is designed for desktop Chrome and Edge and supports clips up to {VIDEO_DURATION_LIMIT}. Larger files take longer; keep this tab open until the download starts.</p></div>}
+      {help && <div className="help-panel"><button aria-label="Close help" onClick={() => setHelp(false)}><X size={17}/></button><b>One link. A little context. Ready to share.</b><p>Copy the link to a public X post, paste it above, and choose your look. Pick a single video to give it the full media area, then download an MP4 with the post around it. Photos and text-only posts download as images.</p><p>Replies include one earlier post by default. Use − and + above the preview to choose how far back to go. Choose Reply only to hide the earlier posts.</p><p>Quote context starts with one quote. Use + to follow the next quote or − to hide the deepest one. Photos stay visible, and you can choose one video to play in the MP4.</p><p>Posts load through FxTwitter. Your downloads are created on your device. Video export is designed for desktop Chrome and Edge and supports clips up to {VIDEO_DURATION_LIMIT}. Larger files take longer; keep this tab open until the download starts.</p></div>}
       </section>
       <div className="workspace-heading"><div><span className="tiny-dot"/>YOUR STUDIO</div><span>{demo ? 'A little preview of what’s possible' : `@${post.author.handle} · Post loaded`}</span></div>
       <section className="workspace" aria-label="Post customization studio">
@@ -290,12 +325,29 @@ export default function App() {
             <small role="status">{replyFailed ? 'Couldn’t load the earlier post. Press + to retry.' :
               !loadingParent && !oldest.parentId && (oldest.replyingTo ? 'Earlier post unavailable' : 'Start of thread')}</small>
           </div>}
-          {mediaList.length > 1 && <div className="media-selector"><span>Media</span>{mediaList.every(item => item.media.type === 'photo') && <button aria-pressed={!selection} disabled={busy} onClick={() => { setSelection(undefined); setMode('image'); }}>All images</button>}{mediaList.map((item, i) => <button key={`${item.postId}-${item.media.id}`} disabled={busy} aria-pressed={selection?.mediaId === item.media.id && selection?.postId === item.postId} onClick={() => { setSelection({ postId: item.postId, mediaId: item.media.id }); setMode(item.media.type === 'photo' ? 'image' : 'video'); }}>{item.media.type === 'photo' ? <ImageIcon size={12}/> : <Film size={12}/>} {i + 1}</button>)}<small>One attachment. Full frame.</small></div>}
+          {quoteRoots.map(({ root, distance }) => {
+            const context = quotes.get(root.id) ?? initialQuotes(root);
+            const { depth } = context;
+            const end = quoteEnd(context, noteLookup?.statuses);
+            const label = distance === 0 ? 'Quote context' :
+              `Quote context · @${root.author.handle} (${distance} ${distance === 1 ? 'post' : 'posts'} back)`;
+            return <div key={root.id} className="reply-context">
+              <span>{label}</span>
+              <div className="reply-depth" role="group" aria-label={label}>
+                <button aria-label="Show one fewer quote" disabled={busy || loadingParent || depth === 0} onClick={() => changeQuote(root, context, -1)}><Minus size={15}/></button>
+                <output>{loadingQuote === root.id ? 'Loading…' : depth === 0 ? 'No quotes' : depth === 1 ? '1 quote' : `${depth} quotes`}</output>
+                <button aria-label="Show one more quote" disabled={busy || loadingParent || !!end} onClick={() => changeQuote(root, context, 1)}><Plus size={15}/></button>
+              </div>
+              <small role="status">{quoteFailed === root.id ? 'Couldn’t load the quote. Press + to retry.' :
+                end === 'complete' ? 'End of quotes' : end === 'unavailable' ? 'Next quote unavailable' : null}</small>
+            </div>;
+          })}
+          {mediaList.length > 1 && <div className="media-selector"><span>Media</span><button aria-pressed={!selection} disabled={busy} onClick={() => { setSelection(undefined); setMode('image'); setError(''); }}>All images</button>{mediaList.map((item, i) => <button key={`${item.postId}-${item.media.id}`} disabled={busy} aria-pressed={selection?.mediaId === item.media.id && selection?.postId === item.postId} onClick={() => { setSelection({ postId: item.postId, mediaId: item.media.id }); setMode(item.media.type === 'photo' ? 'image' : 'video'); }}>{item.media.type === 'photo' ? <ImageIcon size={12}/> : <Film size={12}/>} {i + 1}</button>)}<small>{mediaList.some(item => item.media.type !== 'photo') ? 'One video can play at a time.' : 'Choose an image to show full size.'}</small></div>}
           <Preview post={post} settings={settings} selection={selection} demo={demo} videoUrl={readyVideo?.url} centerOnLoad={centerPreview && !loadingParent} notes={visibleNotes}/>
           <div className="preview-bottom"><span><Check size={14}/>No watermark. Just the post.</span><span>{videoMode ? <><Clapperboard size={14}/>{videoFrameLimited ? 'Scaled to fit video export' : 'Framed video'}</> : <><ImageIcon size={14}/>High-resolution image</>}</span></div>
         </div>
       </section>
-      <section className="download-bar" aria-label="Download export"><div className="export-summary"><span className="export-icon">{videoMode ? <Film size={20}/> : <ImageIcon size={20}/>}</span><div><b>{videoMode ? 'A video worth keeping in context.' : 'A post worth keeping.'}</b><span>{videoMode ? `MP4${videoFrameLimited ? '' : ` · ${settings.videoQuality}p media`} · Audio preserved` : `${settings.format.toUpperCase()} · ${settings.scale}× resolution`}{dimensions.length < 35 ? ` · ${dimensions}` : ''}</span></div></div><div className="download-actions">{(busy || downloading) && <button className="cancel-button" onClick={cancel}>Cancel</button>}<button className="download-button" onClick={save} disabled={busy || loadingParent || (videoMode && !readyVideo && !retryVideo)}>{busy || (videoMode && videoCheck === 'loading') ? <LoaderCircle className="spin" size={18}/> : <ArrowDownToLine size={18}/>}<span>{phase === 'loading' ? 'Loading post…' : loadingParent ? 'Loading context…' : phase === 'preparing' ? 'Preparing…' : phase === 'exporting' ? `Exporting ${Math.round(progress * 100)}%` : videoMode && videoCheck === 'loading' ? downloadLabel : retryVideo ? 'Retry video' : `Download ${videoMode ? 'video' : 'image'}`}</span>{!busy && <span className="download-extension">{videoMode ? '.mp4' : `.${settings.format}`}</span>}</button></div>{downloading && downloadPercent !== undefined && <div className="export-progress" role="progressbar" aria-label="Video download progress" aria-valuenow={downloadPercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${downloadPercent}%` }}/></div>}{phase === 'exporting' && <div className="export-progress" role="progressbar" aria-label="Video export progress" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress * 100}%` }}/></div>}</section>
+      <section className="download-bar" aria-label="Download export"><div className="export-summary"><span className="export-icon">{videoMode ? <Film size={20}/> : <ImageIcon size={20}/>}</span><div><b>{videoMode ? 'A video worth keeping in context.' : 'A post worth keeping.'}</b><span>{videoMode ? `MP4${videoFrameLimited ? '' : ` · ${settings.videoQuality}p media`} · Audio preserved` : `${settings.format.toUpperCase()} · ${settings.scale}× resolution`}{dimensions.length < 35 ? ` · ${dimensions}` : ''}</span></div></div><div className="download-actions">{(busy || downloading) && <button className="cancel-button" onClick={cancel}>Cancel</button>}<button className="download-button" onClick={save} disabled={busy || loadingParent || (videoMode && !readyVideo && !retryVideo)}>{busy || (videoMode && videoCheck === 'loading') ? <LoaderCircle className="spin" size={18}/> : <ArrowDownToLine size={18}/>}<span>{phase === 'loading' ? 'Loading post…' : loadingParent || loadingQuote ? 'Loading context…' : phase === 'preparing' ? 'Preparing…' : phase === 'exporting' ? `Exporting ${Math.round(progress * 100)}%` : videoMode && videoCheck === 'loading' ? downloadLabel : retryVideo ? 'Retry video' : `Download ${videoMode ? 'video' : 'image'}`}</span>{!busy && <span className="download-extension">{videoMode ? '.mp4' : `.${settings.format}`}</span>}</button></div>{downloading && downloadPercent !== undefined && <div className="export-progress" role="progressbar" aria-label="Video download progress" aria-valuenow={downloadPercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${downloadPercent}%` }}/></div>}{phase === 'exporting' && <div className="export-progress" role="progressbar" aria-label="Video export progress" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress * 100}%` }}/></div>}</section>
       <div className="status-area" aria-live="polite">{error && <div className="status-message error" role="alert"><CircleHelp size={17}/><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={15}/></button></div>}{notice && <div className="status-message success"><Check size={17}/>{notice}</div>}{!error && !notice && demo && videoMode && <p>Paste a post link to export its video. You can try an image download with this sample.</p>}{!error && !notice && !demo && videoMode && !browserSupportsVideo && <p>Video export needs desktop Chrome or Edge with H.264 support. Image export is still available.</p>}{!error && dimensions.length >= 35 && <p className="dimension-warning">{dimensions}</p>}</div>
       <div className="features-row"><div><span className="feature-number">01</span><b>Paste a post</b><span>Bring the link. We’ll bring the context.</span></div><div><span className="feature-number">02</span><b>Find your frame</b><span>Your theme, your background, your style.</span></div><div><span className="feature-number">03</span><b>Keep it moving</b><span>Download an image or a framed video.</span></div></div>
     </main><footer className="site-footer"><div className="footer-brand"><BrandMark/>XFrame Downloader<span>Keep the whole post.</span></div><span className="footer-credit">Developed with OpenAI Codex</span><a href="https://docs.fxembed.com/api/introduction/" target="_blank" rel="noreferrer">Post data by FxTwitter<ArrowRight size={12}/></a></footer>

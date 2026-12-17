@@ -18,9 +18,10 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 
 - Text, photos, quoted posts, and framed MP4 video up to 10 minutes with audio.
 - Replies include the post they answer by default. Use **Reply context** above the live preview to choose how far back to go.
+- Use **Quote context** to include as many levels of a quote chain as you want, or hide all quotes.
 - Select **Include Community Notes** to show available notes on the posts they describe, including earlier posts and quotes.
 - Public repost-specific URLs add a “reposted” attribution above the original author in previews and exports.
-- Select one video to play in the export. Other attachments in that post and its quote are omitted. Other posts in the conversation keep their still images.
+- Select one video to play in the MP4. Photos and still previews of other videos stay visible throughout the frame.
 - System, Light (Precision Studio), and Dark (Night Signal) site themes, with distinct artwork and layouts, remembered on this device and independent of the exported card.
 - Light, Dim, and Dark cards; solid and gradient backgrounds; padding and aspect-ratio controls.
 - PNG and JPG images at 2×, 3×, or 4×; 720p Fast and 1080p video presets.
@@ -34,6 +35,12 @@ Video preset names describe the moving media inside the card. The complete MP4 i
 Load a reply and use **+** to include one more earlier post or **−** to remove the oldest one. At **Reply only**, the frame shows just the linked reply and its “Replying to” label. Each new reply starts one post back. The preview and download show the same posts, oldest first.
 
 XFrame follows the direct reply chain through FxTwitter. It stops at the start of the conversation and skips other branches. If an earlier post is unavailable, you can still export the posts already shown. For very tall images, try fewer posts or a lower resolution.
+
+## Quote context
+
+Each post starts with its first quote visible. Press **+** above the preview to follow the next quote or **−** to remove the deepest one. **No quotes** hides the whole chain. If several posts in a reply thread have quotes, each has its own control. XFrame stops at the last available quote and keeps the posts already shown if a lookup fails.
+
+When expanding a quote reveals the first video, XFrame selects it automatically unless you already picked an attachment. Choose **Image** to keep a still preview instead. The preview and download use the same quote depth. For very tall frames, try fewer quotes or a lower image resolution.
 
 ## Frame It bookmark
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FALLBACK_AVATAR, loadCommunityNotes, loadEarlierPost, loadMediaAsset, loadPost, normalizePost, parsePostUrl, safeMediaUrl } from './provider';
+import { FALLBACK_AVATAR, loadCommunityNotes, loadEarlierPost, loadMediaAsset, loadNextQuote, loadPost, normalizePost, parsePostUrl, quoteEnd, safeMediaUrl, type StatusCache } from './provider';
+import { buildFrame, initialQuotes, quoteChain } from './quotes';
 
 const rawPost = (overrides: Record<string, unknown> = {}) => ({ id: '1903302115721629989', text: 'Hello world', author: { name: 'Example', screen_name: 'example', avatar_url: null, verification: { verified: true } }, created_timestamp: 1742617560, ...overrides });
 const photo = (id: string) => ({ id, type: 'photo', url: `https://pbs.twimg.com/media/${id}.jpg`, width: 1000, height: 800 });
@@ -164,6 +165,85 @@ describe('reply context', () => {
     await expect(loadEarlierPost(post, { ...start, parents: [{ ...normalizePost(middle), parentId: post.id }] })).rejects.toThrow(/No earlier/);
     await expect(loadEarlierPost(post, start, controller.signal)).rejects.toHaveProperty('name', 'AbortError');
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('quote context', () => {
+  const video = { id: 'clip', type: 'video', url: 'https://video.twimg.com/clip.mp4', thumbnail_url: 'https://pbs.twimg.com/clip.jpg' };
+  const last = rawPost({ id: '2131808176781623634', media: { all: [video] }, community_note: { text: 'Video context' } });
+  const second = rawPost({ id: '2132119719440490595', media: { all: [photo('still')] } });
+  const first = rawPost({ id: '2132356987585429538' });
+  const root = normalizePost(rawPost({ id: '2132499092479635956', quote: first }));
+  const start = initialQuotes(root);
+  const image = () => new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } });
+
+  it('follows one embedded quote per lookup, embeds new media only and restores hidden levels', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.startsWith('https://pbs.twimg.com')) return image();
+      const status = url.endsWith(first.id) ? { ...first, quote: second } : { ...second, quote: last };
+      return Response.json({ code: 200, status });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const two = await loadNextQuote(start);
+    expect(two.posts[2].media[0].url).toMatch(/^data:image/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const three = await loadNextQuote(two);
+    expect(three.posts[3].media[0]).toMatchObject({ thumbnail: expect.stringMatching(/^data:image/), formats: [{ url: video.url, type: 'video/mp4' }] });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `https://api.fxtwitter.com/2/status/${first.id}`, photo('still').url,
+      `https://api.fxtwitter.com/2/status/${second.id}`, video.thumbnail_url,
+    ]);
+    const hidden = { ...three, depth: 0 };
+    expect(buildFrame(root, [], 0, new Map([[root.id, hidden]])).quote).toBeUndefined();
+    const restored = await loadNextQuote({ ...three, depth: 2 });
+    const frame = buildFrame(root, [], 0, new Map([[root.id, restored]]));
+    expect(quoteChain(frame).map(p => p.id)).toEqual([root.id, first.id, second.id, last.id]);
+    expect(quoteChain(root)).toHaveLength(2);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('reuses full thread statuses, checks notes at every visible level and stops at the last quote', async () => {
+    const statuses: StatusCache = new Map();
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('.jpg')) return image();
+      const status = url.endsWith(root.id) ? rawPost({ id: root.id, quote: first }) :
+        url.endsWith(first.id) ? { ...first, quote: second } : { ...second, quote: last };
+      return Response.json({ code: 200, status });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const notes = await loadCommunityNotes(root, undefined, undefined, statuses);
+    expect(notes.notes.size).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const two = await loadNextQuote(start, statuses);
+    await loadCommunityNotes(buildFrame(root, [], 0, new Map([[root.id, two]])), undefined, undefined, statuses);
+    const three = await loadNextQuote(two, statuses);
+    const frame = buildFrame(root, [], 0, new Map([[root.id, three]]));
+    expect((await loadCommunityNotes(frame, undefined, undefined, statuses)).notes.get(last.id)?.text).toBe('Video context');
+    expect(fetch).toHaveBeenCalledTimes(5);
+    statuses.set(last.id, last);
+    expect(quoteEnd(three, statuses)).toBe('complete');
+    expect(quoteEnd({ ...three, depth: 2 }, statuses)).toBeUndefined();
+  });
+
+  it.each([[undefined, 'complete'], [{ type: 'tombstone' }, 'unavailable'], [rawPost({ id: root.id }), 'unavailable']] as const)(
+    'stops at missing, restricted and circular quotes (%j)', async (quote, end) => {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 200, status: { ...first, quote } })));
+      expect(await loadNextQuote(start)).toEqual({ ...start, end });
+    });
+
+  it('keeps the last good level through mismatched IDs, failed assets, cancellation and retry', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ code: 200, status: second }))
+      .mockResolvedValueOnce(Response.json({ code: 200, status: { ...first, quote: second } }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ code: 200, status: { ...first, quote: second } }))
+      .mockResolvedValueOnce(image());
+    vi.stubGlobal('fetch', fetch);
+    await expect(loadNextQuote(start)).rejects.toThrow(/verified/);
+    await expect(loadNextQuote(start)).rejects.toThrow(/image/);
+    await expect(loadNextQuote(start, undefined, AbortSignal.abort())).rejects.toHaveProperty('name', 'AbortError');
+    expect(start.posts).toHaveLength(2);
+    expect((await loadNextQuote(start)).depth).toBe(2);
+    expect(fetch).toHaveBeenCalledTimes(5);
   });
 });
 
