@@ -22,7 +22,7 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 - Select **Include Community Notes** to show available notes on the posts they describe, including earlier posts and quotes.
 - Public repost-specific URLs add a “reposted” attribution above the original author in previews and exports.
 - Select one video to play in the MP4. Photos and still previews of other videos stay visible throughout the frame.
-- System, Light (Precision Studio), and Dark (Night Signal) site themes, with distinct artwork and layouts, remembered on this device and independent of the exported card.
+- Choose System, Light (Precision Studio), Dark (Night Signal), or **Nell** (The Newsroom) under **Site theme**. Nell adds a darkroom illustration on desktop and a compact portrait on phones. The browser remembers your choice on this device. Site themes never appear in downloads.
 - Light, Dim, and Dark cards; solid and gradient backgrounds; padding and aspect-ratio controls.
 - PNG and JPG images at 2×, 3×, or 4×; 720p Fast and 1080p video presets.
 - Live preview, exact output dimensions, download/export progress, cancellation, and source-download retry.

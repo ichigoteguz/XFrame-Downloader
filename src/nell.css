@@ -1,0 +1,241 @@
+/* The Newsroom. Keep site decoration outside both copies of the post. */
+:root[data-site-theme="nell"] {
+  color-scheme: dark;
+  --page: #251c2a;
+  --surface: #332638;
+  --soft: #281e2d;
+  --stage: #1c1521;
+  --dots: #46364b;
+  --ink: #f3e8dd;
+  --muted: #cbbac8;
+  --line: #60495f;
+  --accent: #dda5c9;
+  --accent-text: #efbedd;
+  --accent-soft: #4c334b;
+  --accent-ink: #1a131d;
+  --gold: #ddb06c;
+  --action: var(--accent);
+  --action-hover: var(--accent-text);
+  --action-ink: var(--accent-ink);
+  --error-bg: #492632;
+  --error-text: #ffc3b5;
+  --error-line: #bc756f;
+  --success-bg: #233b38;
+  --success-text: #c0e8d8;
+  --success-line: #609887;
+  --shadow: 0 12px 34px #100b1540;
+  --control-line: #9b7d95;
+  --headline: Georgia, 'Times New Roman', serif;
+}
+
+[data-site-theme="nell"] .app-shell {
+  min-width: 0;
+  background: radial-gradient(ellipse 55% 510px at 76% 190px, #58304466, transparent), var(--page);
+}
+[data-site-theme="nell"] .site-header {
+  height: 82px;
+  border-bottom: 3px double #745568;
+  background: var(--page);
+}
+[data-site-theme="nell"] .brand-mark .logo-light { display: none; }
+[data-site-theme="nell"] .brand-mark .logo-dark { display: block; }
+[data-site-theme="nell"] .brand-wordmark > span,
+[data-site-theme="nell"] .site-theme-control > svg { color: var(--gold); }
+[data-site-theme="nell"] .site-theme-control select { font-size: 14px; font-weight: 600; }
+[data-site-theme="nell"] .site-header nav a { border-radius: 5px; }
+[data-site-theme="nell"] :is(button, a, select, input):focus-visible { outline-color: var(--gold); }
+
+/* The print shares the height of the introduction and link form. */
+[data-site-theme="nell"] .intro {
+  padding-top: 40px;
+  grid-template-columns: minmax(0, 1fr) 39%;
+  column-gap: 5%;
+}
+[data-site-theme="nell"] .eyebrow {
+  font: italic 18px/1.3 var(--headline);
+  letter-spacing: .15px;
+  color: var(--gold);
+  gap: 12px;
+}
+[data-site-theme="nell"] .eyebrow > span:first-child,
+[data-site-theme="nell"] .tiny-dot,
+[data-site-theme="nell"] .preview-dot {
+  background: var(--gold);
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+[data-site-theme="nell"] .eyebrow::after {
+  content: '';
+  width: 64px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gold), transparent);
+}
+[data-site-theme="nell"] .intro h1 {
+  margin: 12px 0 14px;
+  font: bold clamp(40px, 5.05vw, 64px)/1.06 var(--headline);
+  letter-spacing: -.038em;
+  text-wrap: balance;
+}
+[data-site-theme="nell"] .intro h1 span { color: var(--accent); font-style: italic; }
+[data-site-theme="nell"] .intro-description { max-width: 60ch; line-height: 1.55; }
+[data-site-theme="nell"] .format-pills { margin-top: 18px; }
+[data-site-theme="nell"] .format-pills > span { border-radius: 4px; }
+[data-site-theme="nell"] .format-pills svg { color: var(--gold); }
+[data-site-theme="nell"] .intro-art {
+  grid-row: 1 / 4;
+  aspect-ratio: 3 / 2;
+  border-radius: 2px;
+  padding: 6px;
+  background: #dec7a9;
+  transform: rotate(1.35deg);
+  box-shadow: 0 1px 3px #120b16, 0 14px 32px #110b1666;
+}
+/* Brass photo corners, clear of Nell's face. */
+[data-site-theme="nell"] .intro-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(135deg, #966336, #f0c990 46%, #966336 48%, transparent 50%) top left,
+    linear-gradient(-45deg, #966336, #f0c990 46%, #966336 48%, transparent 50%) bottom right;
+  background-size: 28px 28px;
+  background-repeat: no-repeat;
+}
+[data-site-theme="nell"] .intro-art img { object-position: center top; }
+[data-site-theme="nell"] .url-form {
+  grid-column: 1;
+  height: 60px;
+  margin-top: 22px;
+  background: var(--stage);
+  border-color: var(--control-line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+[data-site-theme="nell"] .url-form:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+[data-site-theme="nell"] .url-form:has(button:focus) {
+  border-color: var(--control-line);
+  box-shadow: var(--shadow);
+}
+[data-site-theme="nell"] .url-form button { border-radius: 5px; height: 44px; }
+[data-site-theme="nell"] .url-form button:disabled { opacity: 1; background: #a5869f; }
+[data-site-theme="nell"] .url-hint { grid-column: 1; margin-top: 9px; font-size: 12px; }
+[data-site-theme="nell"] .bookmarklet-setup { background: var(--surface); }
+
+/* A ruled heading and a single work surface keep the preview prominent. */
+[data-site-theme="nell"] .workspace-heading { margin-top: 34px; }
+[data-site-theme="nell"] .workspace-heading > div { color: var(--gold); gap: 12px; white-space: nowrap; }
+[data-site-theme="nell"] .workspace-heading::before {
+  content: '';
+  order: 1;
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+[data-site-theme="nell"] .workspace-heading > span { order: 2; overflow-wrap: anywhere; }
+[data-site-theme="nell"] .workspace,
+[data-site-theme="nell"] .download-bar { border-radius: 8px; }
+[data-site-theme="nell"] .settings-top h2 {
+  font: bold 22px/1.15 var(--headline);
+  letter-spacing: -.03em;
+}
+[data-site-theme="nell"] .segmented > button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+  box-shadow: none;
+}
+[data-site-theme="nell"] .background-swatch { border-color: var(--control-line); }
+[data-site-theme="nell"] .background-swatch.selected::after { border-color: var(--gold); }
+[data-site-theme="nell"] .background-swatch:focus-visible { outline-offset: 6px; }
+[data-site-theme="nell"] .local-note { background: var(--soft); border-left: 2px solid var(--gold); }
+[data-site-theme="nell"] .preview-toolbar > div { color: var(--ink); }
+[data-site-theme="nell"] .sample-label { color: var(--gold); border-radius: 3px; }
+[data-site-theme="nell"] .preview-scaled-space { filter: drop-shadow(0 14px 24px #0d08108c); }
+[data-site-theme="nell"] .export-icon { color: var(--gold); background: var(--soft); }
+[data-site-theme="nell"] .download-button:hover:enabled { box-shadow: 0 3px 14px #dda5c92b; }
+[data-site-theme="nell"] .feature-number { color: var(--gold); }
+
+@media (max-width: 1000px) {
+  [data-site-theme="nell"] .intro { grid-template-columns: minmax(0, 1fr) 36%; column-gap: 4%; }
+  [data-site-theme="nell"] .intro-art { grid-row: 1; }
+  [data-site-theme="nell"] .url-form,
+  [data-site-theme="nell"] .url-hint { grid-column: 1 / -1; }
+}
+
+@media (max-width: 760px) {
+  [data-site-theme="nell"] .site-header { height: 70px; }
+  [data-site-theme="nell"] .site-theme-control select { min-height: 44px; font-size: 12px; }
+  [data-site-theme="nell"] .nav-help,
+  [data-site-theme="nell"] .site-header nav a { min-width: 44px; min-height: 44px; justify-content: center; }
+  [data-site-theme="nell"] .intro { padding-top: 24px; }
+  [data-site-theme="nell"] .intro-art { aspect-ratio: 1; padding: 4px; }
+  [data-site-theme="nell"] .intro-art::after { background-size: 18px 18px; }
+  [data-site-theme="nell"] .url-form input { font-size: 16px; }
+  [data-site-theme="nell"] .workspace-heading { margin-top: 24px; align-items: center; }
+  [data-site-theme="nell"] .segmented > button { min-height: 44px; }
+  [data-site-theme="nell"] .bookmarklet-toggle { min-height: 28px; }
+}
+
+@media (max-width: 560px) {
+  [data-site-theme="nell"] .site-header nav { gap: 5px; }
+  [data-site-theme="nell"] .intro { grid-template-columns: minmax(0, 1fr) 30%; }
+  [data-site-theme="nell"] .intro-content { display: contents; }
+  [data-site-theme="nell"] .eyebrow { grid-column: 1; font-size: 15px; gap: 8px; align-self: end; }
+  [data-site-theme="nell"] .eyebrow::after { display: none; }
+  [data-site-theme="nell"] .intro h1 {
+    grid-column: 1;
+    align-self: start;
+    margin: 8px 0 0;
+    font-size: clamp(30px, 9.4vw, 44px);
+  }
+  [data-site-theme="nell"] .intro-art {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin: 0;
+    width: 100%;
+    aspect-ratio: 9 / 10;
+  }
+  [data-site-theme="nell"] .intro-art img {
+    transform-origin: 48% top;
+    transform: scale(1.45);
+  }
+  [data-site-theme="nell"] .intro-art::after { border: 3px solid #dec7a9; }
+  [data-site-theme="nell"] .intro-description,
+  [data-site-theme="nell"] .format-pills { display: none; }
+  [data-site-theme="nell"] .url-form,
+  [data-site-theme="nell"] .url-form:focus-within {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 0;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  [data-site-theme="nell"] .url-form > svg { display: none; }
+  [data-site-theme="nell"] .url-form input {
+    flex-basis: 100%;
+    padding: 0 12px;
+    height: 46px;
+    background: var(--stage);
+    border: 1px solid var(--control-line);
+    border-radius: 6px;
+  }
+  [data-site-theme="nell"] .url-form input:focus { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+  [data-site-theme="nell"] .url-form button { width: 100%; }
+  [data-site-theme="nell"] .url-hint { font-size: 11px; }
+  [data-site-theme="nell"] .workspace-heading { gap: 7px; }
+}
+
+@media (max-width: 360px) {
+  [data-site-theme="nell"] .site-header { padding-inline: 12px; gap: 4px; }
+  [data-site-theme="nell"] .site-header nav { gap: 2px; }
+  [data-site-theme="nell"] .intro { margin-inline: 14px; }
+  [data-site-theme="nell"] .eyebrow { font-size: 14px; gap: 6px; }
+  [data-site-theme="nell"] .settings-panel { padding-inline: 12px; }
+  [data-site-theme="nell"] .background-grid { column-gap: 6px; }
+  [data-site-theme="nell"] .bookmarklet-toggle { margin-inline-start: 4px; }
+}

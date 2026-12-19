@@ -2,6 +2,15 @@
 
 Implementation and browser validation began November 9, 2026 (America/New_York).
 
+## Nell · The Newsroom — December 18, 2026
+
+Local production build, TypeScript checks and all 145 tests passed. Browser tests used the built-in sample and local post and media fixtures.
+
+- **Existing themes.** All nine full-page screenshots for System, Light and Dark at 1280, 375 and 320 pixels matched the previous build exactly.
+- **Preferences.** In Edge, System followed changes to the emulated device preference. Nell stayed selected after a reload and device changes. With storage blocked, Nell worked until reload, then System resumed. Only selecting Nell requested the newsroom artwork.
+- **Layout and access.** The internal browser showed no horizontal scrolling at 17 widths from 320 through 1440 CSS pixels. The compact portrait left the full width for the URL and Load post. Checked keyboard focus, expanded help, Frame It and invalid input. Mobile emulation covered touch and reduced motion. Muted text on the settings panel measured 7.7:1 and the URL border against the input measured 4.9:1.
+- **Export comparison.** Twelve downloads matched the previous build after decoding. The checks covered PNG and JPG pixels, all 30 frames and audio of a one-second MP4, repost attribution, nested replies and quotes, and Community Notes. An unconfirmed repost still showed the warning and allowed export.
+
 ## Reply context — December 13, 2026
 
 - Verified that [AVARY’s reply](https://x.com/AVARY/status/1196117244134096896) includes [Protokahn’s post](https://x.com/Protokahn/status/1195816682624675840) and its photo by default. The downloaded 2× PNG measured 1,200 × 1,416 pixels.

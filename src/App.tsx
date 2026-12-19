@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowRight, Check, CircleHelp, Clapperboard, Crop, ExternalLink, Film, Github, Image as ImageIcon, Link2, LoaderCircle, Maximize, Minus, Moon, Plus, RotateCcw, ShieldCheck, Sun, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, Camera, Check, CircleHelp, Clapperboard, Crop, ExternalLink, Film, Github, Image as ImageIcon, Link2, LoaderCircle, Maximize, Minus, Moon, Plus, RotateCcw, ShieldCheck, Sun, X } from 'lucide-react';
 import { Brand, BrandMark } from './Brand';
 import { FrameItSetup } from './FrameItSetup';
 import { readFrameItPost } from './frameIt';
@@ -56,6 +56,7 @@ function Preview({ post, settings, selection, demo, videoUrl, centerOnLoad, note
 }
 export default function App() {
   const [siteTheme, setSiteTheme] = useSiteTheme();
+  const ThemeIcon = siteTheme === 'nell' ? Camera : siteTheme === 'dark' ? Moon : Sun;
   const [sourcePost, setSourcePost] = useState<Post>(DEMO_POST);
   const [chain, setChain] = useState<ReplyChain>({ parents: [], thread: new Map() });
   const [replyDepth, setReplyDepth] = useState(0);
@@ -281,18 +282,57 @@ export default function App() {
   const downloadPercent = downloadProgress.total ? Math.min(100, Math.round(downloadProgress.loaded / downloadProgress.total * 100)) : undefined;
   const downloadLabel = downloadProgress.loaded ? `Loading video ${downloadPercent !== undefined ? `${downloadPercent}%` : `${(downloadProgress.loaded / 1024 / 1024).toFixed(1)} MiB`}` : 'Loading video…';
   return <div className="app-shell">
-    <header className="site-header"><Brand/><nav aria-label="Main navigation"><label className="site-theme-control">{siteTheme === 'dark' ? <Moon size={16}/> : <Sun size={16}/>}<span className="sr-only">Site theme</span><select aria-label="Site theme" value={siteTheme} onChange={event => setSiteTheme(event.target.value as SiteTheme)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><button className="nav-help" onClick={() => setHelp(value => !value)}><CircleHelp size={15}/>How it works</button><a href="https://github.com/ichigoteguz/XFrame-Downloader" target="_blank" rel="noreferrer"><Github size={17}/><span>View on GitHub</span><ExternalLink size={12}/></a></nav></header>
+    <header className="site-header">
+      <Brand/>
+      <nav aria-label="Main navigation">
+        <label className="site-theme-control">
+          <ThemeIcon size={16} aria-hidden="true"/>
+          <span className="sr-only">Site theme</span>
+          <select aria-label="Site theme" value={siteTheme} onChange={event => setSiteTheme(event.target.value as SiteTheme)}>
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="nell">Nell</option>
+          </select>
+        </label>
+        <button className="nav-help" onClick={() => setHelp(value => !value)}><CircleHelp size={15}/>How it works</button>
+        <a href="https://github.com/ichigoteguz/XFrame-Downloader" target="_blank" rel="noreferrer" aria-label="View on GitHub"><Github size={17}/><span>View on GitHub</span><ExternalLink size={12}/></a>
+      </nav>
+    </header>
     <main>
-      <section className="intro"><div className="intro-content"><div className="eyebrow"><span/><span>THE POST. THE CONTEXT. THE WHOLE PICTURE.</span></div><h1>Keep the <span>whole post.</span></h1><p className="intro-description">For that one friend who doesn't want to create a Twitter account, so sharing memes becomes more difficult than it has to be.</p><div className="format-pills"><span><ImageIcon size={14}/>Images</span><i>+</i><span><Film size={14}/>Framed videos</span><span className="private-pill"><ShieldCheck size={13}/>Made in your browser</span></div></div>
-      <div className="intro-art" aria-hidden="true"><img className="hero-art-light" src={`${import.meta.env.BASE_URL}art/precision-studio.jpg`} alt="" width="1200" height="896" fetchPriority="high"/><img className="hero-art-dark" src={`${import.meta.env.BASE_URL}art/night-signal.jpg`} alt="" width="1200" height="896" decoding="async"/></div>
-      <form className="url-form" onSubmit={submitPost}><Link2 size={19}/><label className="sr-only" htmlFor="post-url">X or Twitter post URL</label><input id="post-url" type="url" value={url} onChange={event => setUrl(event.target.value)} placeholder="Paste an X / Twitter post link…" required disabled={busy} autoComplete="off" spellCheck={false}/><button type="submit" disabled={busy || !url.trim()}>{phase === 'loading' ? <LoaderCircle size={17} className="spin"/> : null}<span>{phase === 'loading' ? 'Loading…' : 'Load post'}</span>{phase !== 'loading' && <ArrowRight size={17}/>}</button></form>
-      <FrameItSetup/>
-      <div className="repost-status" aria-live="polite">
-        {phase !== 'loading' && post.repostAttributionUnavailable && <div className="status-message warning">
-          <CircleHelp size={17} aria-hidden="true"/><span>FxTwitter returned a different post ID and could not confirm repost attribution. You can still export the returned post.</span>
-        </div>}
-      </div>
-      {help && <div className="help-panel"><button aria-label="Close help" onClick={() => setHelp(false)}><X size={17}/></button><b>One link. A little context. Ready to share.</b><p>Copy the link to a public X post, paste it above, and choose your look. Pick a single video to give it the full media area, then download an MP4 with the post around it. Photos and text-only posts download as images.</p><p>Replies include one earlier post by default. Use − and + above the preview to choose how far back to go. Choose Reply only to hide the earlier posts.</p><p>Quote context starts with one quote. Use + to follow the next quote or − to hide the deepest one. Photos stay visible, and you can choose one video to play in the MP4.</p><p>Posts load through FxTwitter. Your downloads are created on your device. Video export is designed for desktop Chrome and Edge and supports clips up to {VIDEO_DURATION_LIMIT}. Larger files take longer; keep this tab open until the download starts.</p></div>}
+      <section className="intro">
+        <div className="intro-content">
+          <div className="eyebrow"><span/><span>{siteTheme === 'nell' ? 'Straight from the source.' : 'THE POST. THE CONTEXT. THE WHOLE PICTURE.'}</span></div>
+          <h1>Keep the <span>whole post.</span></h1>
+          <p className="intro-description">For that one friend who doesn't want to create a Twitter account, so sharing memes becomes more difficult than it has to be.</p>
+          <div className="format-pills"><span><ImageIcon size={14}/>Images</span><i>+</i><span><Film size={14}/>Framed videos</span><span className="private-pill"><ShieldCheck size={13}/>Made in your browser</span></div>
+        </div>
+        <div className="intro-art" aria-hidden="true">
+          {siteTheme === 'nell' ?
+            <img src={`${import.meta.env.BASE_URL}art/nell-newsroom.webp`} alt="" width="1536" height="1024" fetchPriority="high"/> :
+            <>
+              <img className="hero-art-light" src={`${import.meta.env.BASE_URL}art/precision-studio.jpg`} alt="" width="1200" height="896" fetchPriority="high"/>
+              <img className="hero-art-dark" src={`${import.meta.env.BASE_URL}art/night-signal.jpg`} alt="" width="1200" height="896" decoding="async"/>
+            </>}
+        </div>
+        <form className="url-form" onSubmit={submitPost}>
+          <Link2 size={19}/>
+          <label className="sr-only" htmlFor="post-url">X or Twitter post URL</label>
+          <input id="post-url" type="url" value={url} onChange={event => setUrl(event.target.value)}
+            placeholder="Paste an X / Twitter post link…" required disabled={busy} autoComplete="off" spellCheck={false}/>
+          <button type="submit" disabled={busy || !url.trim()}>
+            {phase === 'loading' && <LoaderCircle size={17} className="spin"/>}
+            <span>{phase === 'loading' ? 'Loading…' : 'Load post'}</span>
+            {phase !== 'loading' && <ArrowRight size={17}/>}
+          </button>
+        </form>
+        <FrameItSetup/>
+        <div className="repost-status" aria-live="polite">
+          {phase !== 'loading' && post.repostAttributionUnavailable && <div className="status-message warning">
+            <CircleHelp size={17} aria-hidden="true"/><span>FxTwitter returned a different post ID and could not confirm repost attribution. You can still export the returned post.</span>
+          </div>}
+        </div>
+        {help && <div className="help-panel"><button aria-label="Close help" onClick={() => setHelp(false)}><X size={17}/></button><b>One link. A little context. Ready to share.</b><p>Copy the link to a public X post, paste it above, and choose your look. Pick a single video to give it the full media area, then download an MP4 with the post around it. Photos and text-only posts download as images.</p><p>Replies include one earlier post by default. Use − and + above the preview to choose how far back to go. Choose Reply only to hide the earlier posts.</p><p>Quote context starts with one quote. Use + to follow the next quote or − to hide the deepest one. Photos stay visible, and you can choose one video to play in the MP4.</p><p>Posts load through FxTwitter. Your downloads are created on your device. Video export is designed for desktop Chrome and Edge and supports clips up to {VIDEO_DURATION_LIMIT}. Larger files take longer; keep this tab open until the download starts.</p></div>}
       </section>
       <div className="workspace-heading"><div><span className="tiny-dot"/>YOUR STUDIO</div><span>{demo ? 'A little preview of what’s possible' : `@${post.author.handle} · Post loaded`}</span></div>
       <section className="workspace" aria-label="Post customization studio">

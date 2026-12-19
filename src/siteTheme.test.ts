@@ -4,12 +4,12 @@ import { applySiteTheme, readSiteTheme } from './siteTheme';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('site theme preferences', () => {
-  it.each(['light', 'dark'])('restores an explicit %s choice', saved => {
+  it.each(['light', 'dark', 'nell'])('restores an explicit %s choice', saved => {
     vi.stubGlobal('localStorage', { getItem: () => saved });
     expect(readSiteTheme()).toBe(saved);
   });
 
-  it.each([null, 'system', 'invalid'])('uses the system for %s', saved => {
+  it.each([null, 'system', 'invalid', 'constructor'])('uses the system for %s', saved => {
     vi.stubGlobal('localStorage', { getItem: () => saved });
     expect(readSiteTheme()).toBe('system');
   });
@@ -24,6 +24,8 @@ describe('site theme preferences', () => {
     ['system', false, 'light', '#F7F8F5'],
     ['light', true, 'light', '#F7F8F5'],
     ['dark', false, 'dark', '#0B111B'],
+    ['nell', true, 'nell', '#251C2A'],
+    ['nell', false, 'nell', '#251C2A'],
   ] as const)('resolves %s with system dark=%s to %s', (choice, systemDark, expected, chromeColor) => {
     const dataset: Record<string, string> = {};
     const setAttribute = vi.fn();

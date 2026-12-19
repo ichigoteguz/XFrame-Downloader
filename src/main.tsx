@@ -4,6 +4,7 @@ import App from './App';
 import { applySiteTheme, readSiteTheme } from './siteTheme';
 import { lazy, Suspense } from 'react';
 import './styles.css';
+import './nell.css';
 import '@fontsource-variable/dm-sans/wght.css';
 import '@fontsource-variable/manrope/wght.css';
 const Benchmark = import.meta.env.DEV && new URLSearchParams(location.search).has('benchmark') ? lazy(() => import('./BenchmarkPage')) : null;

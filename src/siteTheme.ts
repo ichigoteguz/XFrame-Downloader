@@ -1,18 +1,28 @@
 import { useEffect, useState } from 'react';
 
-export type SiteTheme = 'system' | 'light' | 'dark';
+const THEME_COLORS = {
+  light: '#F7F8F5',
+  dark: '#0B111B',
+  nell: '#251C2A',
+};
+export type SiteTheme = 'system' | keyof typeof THEME_COLORS;
 const KEY = 'xframe-downloader.site-theme.v1';
+
+function isExplicitTheme(value: string | null): value is keyof typeof THEME_COLORS {
+  return value !== null && Object.hasOwn(THEME_COLORS, value);
+}
+
 export function readSiteTheme(): SiteTheme {
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (isExplicitTheme(saved)) return saved;
   } catch { /* Theme remains usable when storage is unavailable. */ }
   return 'system';
 }
 export function applySiteTheme(preference: SiteTheme) {
   const theme = preference === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preference;
   document.documentElement.dataset.siteTheme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0B111B' : '#F7F8F5');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme]);
 }
 export function useSiteTheme() {
   const [theme, setTheme] = useState<SiteTheme>(readSiteTheme);
