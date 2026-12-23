@@ -17,6 +17,7 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 ## Features
 
 - Text, photos, quoted posts, and framed MP4 video up to 10 minutes with audio.
+- Request translations by appending a two-letter language suffix to a post URL (such as `/en` or `/es`); translations appear above original text.
 - Replies include the post they answer by default. Use **Reply context** above the live preview to choose how far back to go.
 - Use **Quote context** to include as many levels of a quote chain as you want, or hide all quotes.
 - Select **Include Community Notes** to show available notes on the posts they describe, including earlier posts and quotes.
@@ -29,6 +30,10 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 - Animated GIF attachments supplied as MP4 use the video export path.
 
 Video preset names describe the moving media inside the card. The complete MP4 includes the surrounding text and frame, so its dimensions can be larger. Video is never cropped or enlarged beyond its source resolution. PNG can preserve transparency; JPEG and MP4 are opaque.
+
+## Translated posts
+
+To request an English translation, paste `https://x.com/example/status/123/en` into XFrame. For Spanish, use `/es`. Place the suffix after the post ID and before any `?` query parameters, or remove those parameters. The selected language carries through quote and reply expansion. When FxTwitter supplies a translation, the preview and export show it above the original text; when it does not, the original remains visible.
 
 ## Reply context
 
