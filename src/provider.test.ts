@@ -141,6 +141,21 @@ describe('reply context', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('requests translated parent posts instead of using untranslated cached thread entries', async () => {
+    const translation = { text: 'Texto en español', target_lang: 'es', source_lang: 'en' };
+    const fetch = vi.fn(async (url: string) => {
+      const status = url.endsWith('/'+middle.id+'?lang=es') ? { ...middle, translation } :
+        url.endsWith('/'+root.id+'?lang=es') ? { ...rawPost({ id: root.id }), translation } : null;
+      return Response.json({ code: status ? 200 : 404, status });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const post = normalizePost(nested, true, 'es');
+    const one = await loadEarlierPost(post, { ...start, thread: new Map([[middle.id, middle], [root.id, root]]) });
+    const two = await loadEarlierPost(post, one);
+    expect(two.parents.map(p => p.translation?.text)).toEqual(['Texto en español', 'Texto en español']);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([middle.id, root.id].map(id => `https://api.fxtwitter.com/2/status/${id}?lang=es`));
+  });
+
   it('retrieves a missing parent directly when the thread endpoint fails', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(Response.json({ code: 200, status: middle }));
@@ -200,6 +215,32 @@ describe('quote context', () => {
     expect(quoteChain(frame).map(p => p.id)).toEqual([root.id, first.id, second.id, last.id]);
     expect(quoteChain(root)).toHaveLength(2);
     expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the requested language on every expanded quote despite untranslated cached statuses', async () => {
+    const translation = (text: string) => ({ text, target_lang: 'en', source_lang: 'ja' });
+    const original = rawPost({ id: '100', quote: rawPost({ id: '101' }) });
+    const firstStatus = rawPost({ id: '101', quote: rawPost({ id: '102', translation: translation('Second quote') }) });
+    const secondStatus = rawPost({ id: '102', quote: rawPost({ id: '103', translation: translation('Third quote') }) });
+    const statuses: StatusCache = new Map([['101', rawPost({ id: '101', quote: rawPost({ id: '102' }) })], ['102', rawPost({ id: '102', quote: rawPost({ id: '103' }) })]]);
+    const fetch = vi.fn(async (url: string) => {
+      const status = url.endsWith('/100?lang=en') ? original :
+        url.endsWith('/101?lang=en') ? firstStatus :
+        url.endsWith('/102?lang=en') ? secondStatus : null;
+      return Response.json({ code: status ? 200 : 404, status });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const post = await loadPost('https://x.com/example/status/100/en?s=19');
+    expect(post.translation).toBeUndefined();
+    expect(post.requestedTranslationLanguage).toBe('en');
+    const two = await loadNextQuote(initialQuotes(post), statuses);
+    const three = await loadNextQuote(two, statuses);
+    expect(three.posts.map(p => p.id)).toEqual(['100', '101', '102', '103']);
+    expect(three.posts[2].translation?.text).toBe('Second quote');
+    expect(three.posts[3].translation?.text).toBe('Third quote');
+    const restored = await loadNextQuote({ ...three, depth: 2 }, statuses);
+    expect(restored.posts[3].translation?.text).toBe('Third quote');
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['100', '101', '102'].map(id => `https://api.fxtwitter.com/2/status/${id}?lang=en`));
   });
 
   it('reuses full thread statuses, checks notes at every visible level and stops at the last quote', async () => {
