@@ -218,7 +218,7 @@ function replyStatusId(reply: unknown): string | undefined {
   }
 }
 
-export function normalizePost(value: unknown, includeQuote = true): Post {
+export function normalizePost(value: unknown, includeQuote = true, requestedLanguage?: string): Post {
   const status = object(value);
   const author = object(status.author);
   const id = string(status.id);
@@ -238,6 +238,7 @@ export function normalizePost(value: unknown, includeQuote = true): Post {
     id, url: `https://x.com/${encodeURIComponent(string(author.screen_name))}/status/${id}`,
     author: { name: string(author.name, string(author.screen_name)), handle: string(author.screen_name), avatar: safeMediaUrl(author.avatar_url) || FALLBACK_AVATAR, verified: object(author.verification).verified === true || author.verified === true },
     ...normalizeText(status), createdAt: Number.isNaN(date.getTime()) ? '' : date.toISOString(),
+    ...(requestedLanguage ? { requestedTranslationLanguage: requestedLanguage } : {}),
     ...(translatedText ? { translation: {
       text: translatedText,
       language: string(translation.target_lang) || undefined,
@@ -250,7 +251,7 @@ export function normalizePost(value: unknown, includeQuote = true): Post {
   };
   if (includeQuote && Object.keys(quote).length) {
     if (quote.type === 'tombstone' || !quote.author || !quote.id || quote.id === id) result.quoteUnavailable = true;
-    else { try { result.quote = normalizePost(quote, false); } catch { result.quoteUnavailable = true; } }
+    else { try { result.quote = normalizePost(quote, false, requestedLanguage); } catch { result.quoteUnavailable = true; } }
   }
   if (array(poll.choices).length) result.poll = { options: array(poll.choices).map(choice => ({ label: string(object(choice).label), votes: Math.max(0, number(object(choice).count)) })), totalVotes: Math.max(0, number(poll.total_votes)), endsAt: string(poll.ends_at) || undefined };
   return result;
@@ -295,6 +296,16 @@ export async function loadEarlierPost(post: Post, chain: ReplyChain, signal?: Ab
   const child = chain.parents.at(-1) ?? post;
   const id = child.parentId;
   if (!id || id === post.id || chain.parents.some(parent => parent.id === id)) throw new Error('No earlier post found.');
+
+  // Thread and Community Notes caches are unlocalized. Keep the requested
+  // language even when the linked post itself has no available translation.
+  const language = post.requestedTranslationLanguage;
+  if (language) {
+    const parent = await loadPost(`https://x.com/i/status/${id}/${language}`, signal);
+    signal?.throwIfAborted();
+    if (parent.id !== id) throw new Error('The earlier post could not be verified.');
+    return { parents: [...chain.parents, parent], thread: new Map(chain.thread) };
+  }
 
   // A thread can contain other branches. Only follow explicit parent IDs and
   // download assets for the one additional post the user wants to display.
@@ -433,11 +444,14 @@ export async function loadNextQuote(context: QuoteContext, statuses?: StatusCach
   if (depth < posts.length - 1) return { ...context, depth: depth + 1 };
   if (context.end) return context;
   const { id } = posts[depth];
-  const status = statuses?.get(id) ?? await fetchStatus(id, signal);
+  const language = posts[0].requestedTranslationLanguage;
+  // The Community Notes cache holds unlocalized status responses. Never use
+  // those to expand a translated frame.
+  const status = (!language ? statuses?.get(id) : undefined) ?? await fetchStatus(id, signal, language);
   if (status.id !== id) throw new Error('The quoted post could not be verified.');
   const end = endOfChain(posts, status);
   if (end) return { ...context, end };
-  const next = normalizePost(status.quote, false);
+  const next = normalizePost(status.quote, false, language);
   await embedAssets(next, signal);
   signal?.throwIfAborted();
   return { posts: [...posts, next], depth: depth + 1 };
@@ -448,7 +462,7 @@ export async function loadPost(input: string, signal?: AbortSignal): Promise<Pos
   const { id: submittedId, language } = parsePostLink(submittedUrl);
   try {
     const status = await fetchStatus(submittedId, signal, language);
-    const post = normalizePost(status);
+    const post = normalizePost(status, true, language);
     if (post.id !== submittedId) {
       // FxTwitter returns the original status and adds the reposter to that response.
       const reposter = object(status.reposted_by);
