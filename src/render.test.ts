@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DEFAULT_SETTINGS, LIMITS } from './types';
 import { getFrameDimensions } from './render';
-import { allMedia, firstMotion, getSelectedMedia, PostFrameView } from './PostCard';
+import { allMedia, firstMotion, getSelectedMedia, mediaKey, PostFrameView } from './PostCard';
 import { DEMO_POST } from './demo';
 import { buildFrame, initialQuotes } from './quotes';
 
@@ -131,5 +131,63 @@ describe('attachment selection', () => {
   });
   it('matches media and containing post together', () => {
     expect(getSelectedMedia(post, { postId: 'wrong', mediaId: 'quoted-video' })).toBeUndefined();
+  });
+});
+
+describe('multi-photo selection and layouts', () => {
+  const photos = Array.from({ length: 8 }, (_, i) => ({
+    ...DEMO_POST.media[0], id: `portrait-${i + 1}`, url: `https://pbs.twimg.com/media/portrait-${i+1}.jpg`, width: 1440, height: 1800,
+  }));
+  const post = { ...DEMO_POST, id: 'gallery', text: 'Gallery with eight photos', media: photos };
+  const render = (photoLayout: typeof DEFAULT_SETTINGS.photoLayout, excludedPhotos = new Set<string>()) =>
+    renderToStaticMarkup(createElement(PostFrameView, { post, settings: { ...DEFAULT_SETTINGS, photoLayout }, excludedPhotos }));
+  it('includes all eight photos and keeps source order when several are excluded', () => {
+    const html = render('crop', new Set([mediaKey(post.id, photos[1].id), mediaKey(post.id, photos[5].id)]));
+    expect([...html.matchAll(/src="https:\/\/pbs\.twimg\.com\/media\/(portrait-\d+\.jpg)"/g)].map(match => match[1])).toEqual([1,3,4,5,7,8].map(i => `portrait-${i}.jpg`));
+    expect(html).toContain('Gallery with eight photos');
+  });
+  it('allows all photos to be omitted without removing text, author or date', () => {
+    const html = render('fit', new Set(photos.map(photo => mediaKey(post.id, photo.id))));
+    expect(html).not.toContain('post-media-grid');
+    expect(html).toContain('Gallery with eight photos');
+    expect(html).toContain('post-author');
+    expect(html).toContain('post-date');
+  });
+  it('a single selected photo takes its full proportional width in every layout', () => {
+    const excluded = new Set(photos.slice(1).map(photo => mediaKey(post.id, photo.id)));
+    for (const layout of ['crop', 'fit', 'natural', 'stack'] as const) {
+      const html = render(layout, excluded);
+      expect(html.match(/single-media/g)).toHaveLength(1);
+      expect(html).toContain('aspect-ratio:1440 / 1800');
+    }
+  });
+  it('renders four natural rows, without a cropped mosaic, for eight portraits', () => {
+    const html = render('natural');
+    expect(html.match(/layout-natural/g)).toHaveLength(4);
+    expect(html.match(/grid-template-columns:minmax\(0, 50fr\) minmax\(0, 50fr\)/g)).toHaveLength(4);
+    expect(html.match(/aspect-ratio:1440 \/ 1800/g)).toHaveLength(8);
+  });
+  it('fits mixed aspect ratios in a proportional row and makes an odd final image full-width', () => {
+    const mixed = {...post, media: [photos[0], {...photos[1], width: 1800, height: 900}, photos[2]]};
+    const html = renderToStaticMarkup(createElement(PostFrameView, { post: mixed, settings: {...DEFAULT_SETTINGS, photoLayout:'natural'} }));
+    expect(html).toMatch(/grid-template-columns:minmax\(0, 28\.57[0-9]+fr\) minmax\(0, 71\.42[0-9]+fr\)/);
+    expect(html.match(/single-media/g)).toHaveLength(1);
+  });
+  it('uses compact tiles in fit mode and full-width original proportions in stack mode', () => {
+    expect(render('fit')).toContain('layout-fit');
+    expect(render('stack').match(/single-media/g)).toHaveLength(8);
+  });
+  it('omits the right attachment in a quoted post with a matching media ID and preserves the selected video', () => {
+    const video = {...photos[2], id:'video', type:'video' as const };
+    const quote = {...post, id:'quote', media:[photos[0],video,photos[1]]};
+    const html = renderToStaticMarkup(createElement(PostFrameView, {
+      post: {...post, media:[photos[0]], quote}, settings:{...DEFAULT_SETTINGS,photoLayout:'natural'},
+      selection: {postId:quote.id,mediaId:video.id}, blankVideo:true,
+      excludedPhotos: new Set([mediaKey(quote.id, photos[0].id)]),
+    }));
+    expect(html.match(/src="https:\/\/pbs\.twimg\.com\/media\/portrait-1\.jpg"/g)).toHaveLength(1);
+    expect(html.match(/src="https:\/\/pbs\.twimg\.com\/media\/portrait-2\.jpg"/g)).toHaveLength(1);
+    expect(html.match(/data-video-aperture="true"/g)).toHaveLength(1);
+    expect(html).toContain('quoted-card');
   });
 });

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BadgeCheck, Play, Repeat2 } from 'lucide-react';
 import { quoteChain } from './quotes';
-import type { Background, CommunityNote, CommunityNotesLookup, ExportSettings, FramedPost, MediaSelection, Post, PostMedia } from './types';
+import type { Background, CommunityNote, CommunityNotesLookup, ExportSettings, FramedPost, MediaSelection, PhotoLayout, Post, PostMedia } from './types';
 
 export const BACKGROUNDS: Record<Background, string> = {
   none: 'transparent', white: '#ffffff', gray: '#e7e9ed', black: '#080a0b', blue: '#239de8',
@@ -19,6 +19,16 @@ export function allMedia(post: FramedPost): { postId: string; media: PostMedia }
   const cards = conversation(post).flatMap(quoteChain);
   const unique = new Map(cards.map(item => [item.id, item]));
   return [...unique.values()].flatMap(item => item.media.map(media => ({ postId: item.id, media })));
+}
+// The post ID is part of the key: quoted or reply posts can reuse a media ID.
+export function mediaKey(postId: string, mediaId: string): string {
+  return JSON.stringify([postId, mediaId]);
+}
+function naturalColumns(items: PostMedia[]): string {
+  const ratios = items.map(item => item.width / item.height);
+  const total = ratios.reduce((sum, ratio) => sum + ratio, 0);
+  // CSS fractions that sum to less than one leave unused grid width.
+  return ratios.map(ratio => `minmax(0, ${ratio / total * 100}fr)`).join(' ');
 }
 export function getSelectedMedia(post: FramedPost, selection?: MediaSelection): PostMedia | undefined {
   return selection ? allMedia(post).find(item => item.postId === selection.postId && item.media.id === selection.mediaId)?.media : undefined;
@@ -72,13 +82,21 @@ function dateLabel(value: string) {
   if (!Number.isFinite(date.getTime())) return '';
   return `${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(date)} · ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)}`;
 }
-interface CardProps { post: Post; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; children?: React.ReactNode; earlier?: boolean; connected?: boolean }
-function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = false, children, earlier, connected }: CardProps) {
+interface CardProps { post: Post; selection?: MediaSelection; excludedPhotos?: ReadonlySet<string>; photoLayout: PhotoLayout; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes']; quote?: boolean; children?: React.ReactNode; earlier?: boolean; connected?: boolean }
+function Card({ post, selection, excludedPhotos, photoLayout, blankVideo = false, videoUrl, notes, quote = false, children, earlier, connected }: CardProps) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => setPlaying(false), [post.id, post.repost?.id, selection?.postId, selection?.mediaId, videoUrl]);
-  const selectedItem = selection && post.media.find(item => item.id === selection.mediaId);
-  const groups = selectedItem ? [[selectedItem]] : [post.media];
-  if (selectedItem && selectedItem.type !== 'photo') groups.push(post.media.filter(item => item !== selectedItem));
+  const visibleMedia = post.media.filter(item => item.type !== 'photo' || !excludedPhotos?.has(mediaKey(post.id, item.id)));
+  const selectedItem = selection && visibleMedia.find(item => item.id === selection.mediaId);
+  const groups = selectedItem ? [[selectedItem]] : [visibleMedia];
+  if (selectedItem && selectedItem.type !== 'photo') groups.push(visibleMedia.filter(item => item !== selectedItem));
+  // Natural rows preserve both aspect ratios, allocating horizontal space in
+  // proportion to the dimensions. A final unpaired attachment spans the width.
+  const layoutGroups = groups.flatMap(items => {
+    if (photoLayout === 'stack') return items.map(item => [item]);
+    if (photoLayout === 'natural') return items.filter((_, i) => i % 2 === 0).map((_, i) => items.slice(i * 2, i * 2 + 2));
+    return [items];
+  });
   const note = notes?.get(post.id);
   return <article className={`post-card${quote ? ' quoted-card' : earlier ? ' earlier-post' : ''}`}>
     {earlier && <div className="post-connector" aria-hidden="true"/>}
@@ -96,11 +114,13 @@ function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = fa
         <PostText post={post}/>
       </div>}
     </> : post.text && <PostText post={post}/>}
-    {groups.map((items, group) => items.length > 0 && <div key={group} className={`post-media-grid media-count-${Math.min(items.length, 4)}`}>{items.map((media, index) => {
+    {layoutGroups.map((items, group) => items.length > 0 && <div key={group} className={`post-media-grid media-count-${Math.min(items.length, 4)} layout-${photoLayout}`}
+      style={photoLayout === 'natural' && items.length === 2 ? { gridTemplateColumns: naturalColumns(items) } : undefined}>
+      {items.map((media, index) => {
       const isMotion = media.type !== 'photo';
       const selected = selection?.mediaId === media.id && selection.postId === post.id;
       const showBlank = selected && isMotion && blankVideo;
-      return <div key={media.id} className={`post-media-tile${items.length === 1 ? ' single-media' : ''}`} data-video-aperture={selected && isMotion ? 'true' : undefined} style={items.length === 1 ? { aspectRatio: `${media.width || 16} / ${media.height || 9}` } : undefined}>
+      return <div key={media.id} className={`post-media-tile${items.length === 1 ? ' single-media' : ''}`} data-video-aperture={selected && isMotion ? 'true' : undefined} style={items.length === 1 || photoLayout === 'natural' ? { aspectRatio: `${media.width || 16} / ${media.height || 9}` } : undefined}>
         {!showBlank && (playing && selected && videoUrl ? <video src={videoUrl} controls autoPlay playsInline onEnded={() => setPlaying(false)}/> : <img src={media.type === 'photo' ? media.url : media.thumbnail} alt={media.type === 'photo' ? `Post image ${index + 1}` : 'Video preview'}/>)}
         {!showBlank && selected && isMotion && !playing && <button className="media-play" aria-label="Play video preview" onClick={() => videoUrl && setPlaying(true)} disabled={!videoUrl}><Play fill="currentColor" size={24}/></button>}
         {!showBlank && isMotion && !playing && <span className="media-duration">{media.duration ? `${Math.floor(media.duration / 60)}:${String(Math.floor(media.duration % 60)).padStart(2, '0')}` : 'VIDEO'}</span>}
@@ -113,8 +133,8 @@ function Card({ post, selection, blankVideo = false, videoUrl, notes, quote = fa
     {!quote && <footer className="post-date">{dateLabel(post.createdAt)}</footer>}
   </article>;
 }
-export interface PostFrameViewProps { post: FramedPost; settings: ExportSettings; selection?: MediaSelection; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes'] }
-export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(function PostFrameView({ post, settings, selection, blankVideo, videoUrl, notes }, ref) {
+export interface PostFrameViewProps { post: FramedPost; settings: ExportSettings; selection?: MediaSelection; excludedPhotos?: ReadonlySet<string>; blankVideo?: boolean; videoUrl?: string; notes?: CommunityNotesLookup['notes'] }
+export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(function PostFrameView({ post, settings, selection, excludedPhotos, blankVideo, videoUrl, notes }, ref) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [cardHeight, setCardHeight] = useState(0);
   useLayoutEffect(() => {
@@ -124,7 +144,7 @@ export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(func
     const observer = new ResizeObserver(measure);
     observer.observe(node); measure();
     return () => observer.disconnect();
-  }, [post, selection, settings, notes]);
+  }, [post, selection, excludedPhotos, settings, notes]);
   const padding = settings.background === 'none' ? 0 : { s: 28, m: 52, l: 80 }[settings.padding];
   let width = 600 + padding * 2;
   let height = cardHeight + padding * 2;
@@ -145,7 +165,7 @@ export const PostFrameView = forwardRef<HTMLDivElement, PostFrameViewProps>(func
       const quote = item !== branch[0];
       return <Card key={item.id} post={item} quote={quote} earlier={!quote && item !== post}
         connected={!quote && index > 0} selection={selected ? selection : undefined}
-        blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}>{children}</Card>;
+        excludedPhotos={excludedPhotos} photoLayout={settings.photoLayout} blankVideo={blankVideo} videoUrl={videoUrl} notes={notes}>{children}</Card>;
     };
     // After two indents, stack the remaining quotes at the same width so
     // long chains still have room for text and full-width media.
