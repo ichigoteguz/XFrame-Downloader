@@ -24,6 +24,12 @@ export function allMedia(post: FramedPost): { postId: string; media: PostMedia }
 export function mediaKey(postId: string, mediaId: string): string {
   return JSON.stringify([postId, mediaId]);
 }
+function naturalColumns(items: PostMedia[]): string {
+  const ratios = items.map(item => item.width / item.height);
+  const total = ratios.reduce((sum, ratio) => sum + ratio, 0);
+  // CSS fractions that sum to less than one leave unused grid width.
+  return ratios.map(ratio => `minmax(0, ${ratio / total * 100}fr)`).join(' ');
+}
 export function getSelectedMedia(post: FramedPost, selection?: MediaSelection): PostMedia | undefined {
   return selection ? allMedia(post).find(item => item.postId === selection.postId && item.media.id === selection.mediaId)?.media : undefined;
 }
@@ -109,7 +115,7 @@ function Card({ post, selection, excludedPhotos, photoLayout, blankVideo = false
       </div>}
     </> : post.text && <PostText post={post}/>}
     {layoutGroups.map((items, group) => items.length > 0 && <div key={group} className={`post-media-grid media-count-${Math.min(items.length, 4)} layout-${photoLayout}`}
-      style={photoLayout === 'natural' && items.length === 2 ? { gridTemplateColumns: items.map(item => `minmax(0, ${item.width / item.height}fr)`).join(' ') } : undefined}>
+      style={photoLayout === 'natural' && items.length === 2 ? { gridTemplateColumns: naturalColumns(items) } : undefined}>
       {items.map((media, index) => {
       const isMotion = media.type !== 'photo';
       const selected = selection?.mediaId === media.id && selection.postId === post.id;

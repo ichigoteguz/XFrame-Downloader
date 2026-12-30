@@ -164,13 +164,13 @@ describe('multi-photo selection and layouts', () => {
   it('renders four natural rows, without a cropped mosaic, for eight portraits', () => {
     const html = render('natural');
     expect(html.match(/layout-natural/g)).toHaveLength(4);
-    expect(html.match(/grid-template-columns:minmax\(0, 0.8fr\) minmax\(0, 0.8fr\)/g)).toHaveLength(4);
+    expect(html.match(/grid-template-columns:minmax\(0, 50fr\) minmax\(0, 50fr\)/g)).toHaveLength(4);
     expect(html.match(/aspect-ratio:1440 \/ 1800/g)).toHaveLength(8);
   });
   it('fits mixed aspect ratios in a proportional row and makes an odd final image full-width', () => {
     const mixed = {...post, media: [photos[0], {...photos[1], width: 1800, height: 900}, photos[2]]};
     const html = renderToStaticMarkup(createElement(PostFrameView, { post: mixed, settings: {...DEFAULT_SETTINGS, photoLayout:'natural'} }));
-    expect(html).toContain('grid-template-columns:minmax(0, 0.8fr) minmax(0, 2fr)');
+    expect(html).toMatch(/grid-template-columns:minmax\(0, 28\.57[0-9]+fr\) minmax\(0, 71\.42[0-9]+fr\)/);
     expect(html.match(/single-media/g)).toHaveLength(1);
   });
   it('uses compact tiles in fit mode and full-width original proportions in stack mode', () => {
