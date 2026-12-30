@@ -22,7 +22,8 @@ The repository and GitHub Pages path are now `XFrame-Downloader`, matching the p
 - Use **Quote context** to include as many levels of a quote chain as you want, or hide all quotes.
 - Select **Include Community Notes** to show available notes on the posts they describe, including earlier posts and quotes.
 - Public repost-specific URLs add a “reposted” attribution above the original author in previews and exports.
-- Select one video to play in the MP4. Photos and still previews of other videos stay visible throughout the frame.
+- Toggle individual numbered photos on or off, or use **All photos** to include or exclude them together. Post attribution, text, and context stay intact. Choose one video to play in the MP4; selected photos and still previews of other videos remain visible.
+- **Photo layout** offers Crop grid (the original compact tiles), Fit grid (uncropped with possible blank margins), Natural rows (uncropped side-by-side photos with proportional widths), and Full width (uncropped vertical stack). Browse the live preview before downloading; the layout applies to visible galleries across the thread. Your layout choice is remembered, while photo selections reset for a new post.
 - Choose System, Light (Precision Studio), Dark (Night Signal), or **Nell** (The Newsroom) under **Site theme**. Nell adds a darkroom illustration on desktop and a compact portrait on phones. The browser remembers your choice on this device. Site themes never appear in downloads.
 - Light, Dim, and Dark cards; solid and gradient backgrounds; padding and aspect-ratio controls.
 - PNG and JPG images at 2×, 3×, or 4×; 720p Fast and 1080p video presets.
