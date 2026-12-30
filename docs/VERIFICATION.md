@@ -2,6 +2,14 @@
 
 Implementation and browser validation began November 9, 2026 (America/New_York).
 
+## Multi-photo galleries — December 30, 2026
+
+- The public FxTwitter API returned eight 4:5 portraits for [the reported post](https://x.com/hey_sucheol/status/2138102782305726606).
+- Verified all 154 tests, TypeScript and the production build; PR and GitHub Pages build/deploy workflows passed.
+- The live studio loaded all eight photos. Excluding three left five in both the preview and export renderer; Natural rows produced two uncropped pairs and one full-width image, with measured tile proportions matching the source. Fit grid and Full width showed all selected images without cropping.
+- All photos restored eight, then cleared the gallery while preserving the original source handle and post. Selecting photos 1 and 3 in Natural rows produced a valid 1,200 × 1,262 RGBA PNG, visually inspected with two full photos, author, text and date intact.
+- Added regression tests for original ordering, zero/single/multiple selections, mixed aspect ratios and odd final rows, quoted-post ID collisions, and a single moving video aperture. No external post assets are stored in the repository.
+
 ## Nell · The Newsroom — December 18, 2026
 
 Local production build, TypeScript checks and all 145 tests passed. Browser tests used the built-in sample and local post and media fixtures.

@@ -1,6 +1,6 @@
 # XFrame Downloader
 
-**Stable release: [v1.3.0](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.3.0).**
+**Stable release: [v1.4.0](https://github.com/ichigoteguz/XFrame-Downloader/releases/tag/v1.4.0).**
 
 Keep the whole post. Export public X/Twitter posts as images, or download a video playing inside its original post frame.
 
