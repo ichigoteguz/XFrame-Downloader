@@ -1,3 +1,21 @@
+# v1.4.0 — Photo galleries, deeper quotes and Nell’s Newsroom
+
+Published December 30, 2026.
+
+- **Photo selection:** numbered photos are independent toggles. Include any combination or clear and restore all visible photos, without removing their original posts or attribution. One selected video still plays in a framed MP4.
+- **Photo layouts:** Crop grid preserves the compact mosaic; Fit grid shows whole photos inside fixed tiles; Natural rows preserves aspect ratios in side-by-side rows; Full width stacks uncropped photos. The layout preference is remembered, and each newly loaded post starts with its photos included.
+- **Quote context:** expand or collapse nested quotes separately for each post in the reply chain. Media stays attached to its original author, and deeper quotes retain readable widths.
+- **Translations:** a two-letter language suffix such as `/en` now carries through nested quotes and reply context, including when expanding or restoring a quote.
+- **Nell’s Newsroom:** a new optional dark site theme adds a reporter-inspired design without changing the generated post artwork or export preferences.
+
+All 154 tests, TypeScript, and the production build passed. The live [eight-photo example](https://x.com/hey_sucheol/status/2138102782305726606) was verified with independent toggles, all four layout presets, and an uncropped two-photo 1,200 × 1,262 PNG download. See [verification](https://github.com/ichigoteguz/XFrame-Downloader/blob/v1.4.0/docs/VERIFICATION.md) for details.
+
+[Open XFrame Downloader](https://ichigoteguz.github.io/XFrame-Downloader/).
+
+Developed with OpenAI Codex.
+
+---
+
 # v1.3.0 — Reply context and Community Notes
 
 Published December 13, 2026.
